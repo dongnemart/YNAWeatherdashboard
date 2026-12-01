@@ -27,6 +27,21 @@ export function observations(raw, stamp) {
   return {stamp,values};
 }
 
+export function cityObservationsXml(raw) {
+  const attr = (tag,name) => tag?.match(new RegExp('\\b'+name+'="([^"]+)"'))?.[1] ?? '';
+  const header = raw.match(/<weather\b[^>]*>/)?.[0];
+  const stamp = attr(header,'year')+['month','day','hour'].map(key => attr(header,key).padStart(2,'0')).join('')+'00';
+  if (!/^\d{12}$/.test(stamp)) throw Error('날씨누리 관측 시각 누락');
+  const locals = raw.match(/<local\b[^>]*>/g) ?? [];
+  const values = stations.map(([name,id]) => {
+    const tag = locals.find(local => Number(attr(local,'stn_id')) === id);
+    const value = temperature(attr(tag,'ta'));
+    if (value === null) throw Error(name+' 날씨누리 관측값 누락');
+    return [name,value];
+  });
+  return {stamp,values};
+}
+
 export function latestReport(raw) {
   const reports = [];
   for (const record of raw.split(/^\$0#/m).slice(1)) {

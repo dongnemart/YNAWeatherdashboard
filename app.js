@@ -206,6 +206,23 @@ function loadForecaster() {
   document.body.append(frame);
 }
 
+let latestWeather;
+let manualObservation;
+function renderObservation(obs) {
+  $('copy-sentence').disabled = false;
+  $('observed').textContent = stamp(obs.stamp)+' 관측 · °C';
+  const hour = Number(obs.stamp.slice(8,10));
+  const parts = obs.values.map(([city,temp]) => city+' '+temp+'도');
+  $('sentence').textContent = (hour<12?'오전 ':'오후 ')+(hour%12 || 12)+'시 현재 주요 도시 기온은 '+parts.join(', ')+'다.';
+  $('cities').replaceChildren(...obs.values.map(([city,temp]) => {
+    const cell = element('div',city,'city');
+    const value = element('strong',temp);
+    value.append(element('sup','°'));
+    cell.append(value);
+    return cell;
+  }));
+}
+
 function render(data) {
   const today = new Date();
   $('day').textContent = today.toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'});
@@ -214,28 +231,23 @@ function render(data) {
   warning.hidden = false;
   if (!data) {
     warning.textContent = '기상 자료를 불러오지 못했습니다. 잠시 뒤 다시 접속해 주세요.';
-    $('copy-table').disabled = $('copy-sentence').disabled = true;
+    $('copy-table').disabled = true;
+    $('copy-sentence').disabled = !manualObservation;
     return;
   }
-  const age = (+today - +dateOf(data.obs.stamp))/3600000 - Number(data.obs.stamp.slice(8,10));
+  latestWeather = data;
+  const obs = manualObservation?.stamp >= data.obs.stamp ? manualObservation : data.obs;
+  const age = (+today - +dateOf(obs.stamp))/3600000 - Number(obs.stamp.slice(8,10));
   warning.textContent = age >= 2 ? '관측 자료 갱신이 지연되고 있습니다. 각 자료의 기준 시각을 확인해 주세요.' : '';
+  if (!warning.textContent && data.fallback)
+    warning.textContent = '예보 조회가 지연되어 마지막 발표 자료를 표시합니다.';
   const expectedStart = new Date(+today + (48+9)*3600000).toISOString().slice(0,10).replaceAll('-','');
   if (data.table.dates[0] !== expectedStart)
     warning.textContent = '이전 날짜에 수집한 자료입니다. 오늘 기준 예보표가 갱신되기 전까지 마지막 발표 자료를 표시합니다.';
   warning.hidden = !warning.textContent;
-  $('copy-table').disabled = $('copy-sentence').disabled = false;
+  $('copy-table').disabled = false;
   $('updated').textContent = stamp(data.updated)+' 갱신';
-  $('observed').textContent = stamp(data.obs.stamp)+' 관측 · °C';
-  const hour = Number(data.obs.stamp.slice(8,10));
-  const parts = data.obs.values.map(([city,temp]) => city+' '+temp+'도');
-  $('sentence').textContent = (hour<12?'오전 ':'오후 ')+(hour%12 || 12)+'시 현재 주요 도시 기온은 '+parts.join(', ')+'다.';
-  $('cities').replaceChildren(...data.obs.values.map(([city,temp]) => {
-    const cell = element('div',city,'city');
-    const value = element('strong',temp);
-    value.append(element('sup','°'));
-    cell.append(value);
-    return cell;
-  }));
+  renderObservation(obs);
   report('comment','날씨 해설','doc',data.comment);
   report('brief','단기 개황','wind',data.brief);
   report('outlook','중기개황','wind',data.outlook);
@@ -292,16 +304,59 @@ async function copy(tableMode) {
 }
 $('copy-table').onclick = () => copy(true);
 $('copy-sentence').onclick = () => copy(false);
+
+const weatherApi = document.querySelector('meta[name=weather-api]')?.content;
+const refreshButton = $('refresh-observations');
+async function liveWeather(path,method = 'GET') {
+  const res = await fetch(weatherApi+path,{method,signal:AbortSignal.timeout(45000)});
+  if (!res.ok) throw Error('기상청 자료 요청 실패');
+  return res.json();
+}
+
+refreshButton.onclick = async () => {
+  refreshButton.disabled = true;
+  refreshButton.textContent = '갱신 중…';
+  try {
+    const obs = await liveWeather('/observations','POST');
+    const previous = manualObservation?.stamp >= (latestWeather?.obs.stamp ?? '') ? manualObservation : latestWeather?.obs;
+    if (!previous || obs.stamp >= previous.stamp) manualObservation = obs;
+    if (latestWeather) render(latestWeather);
+    else renderObservation(manualObservation);
+    notify(stamp(obs.stamp)+' 관측 자료를 확인했습니다.');
+  } catch {
+    notify('기온 갱신에 실패했습니다. 잠시 뒤 다시 시도해 주세요.');
+  } finally {
+    refreshButton.disabled = false;
+    refreshButton.textContent = '갱신';
+  }
+};
+
 render(window.weatherData);
 loadForecaster();
 if (location.protocol.startsWith('http')) {
+  async function refreshLive() {
+    try {
+      const data = await liveWeather('/weather');
+      if (!latestWeather || data.updated >= latestWeather.updated) render(data);
+    } catch {
+      // 실시간 조회에 실패하면 마지막으로 받은 자료를 표시한다.
+    }
+  }
   function refresh() {
     if (document.hidden) return;
     const script = document.createElement('script');
     script.src = 'weather-data.js?t='+Date.now();
-    script.onload = () => { render(window.weatherData); script.remove(); };
-    script.onerror = () => { render(window.weatherData); script.remove(); };
+    script.onload = () => {
+      const published = window.weatherData;
+      render(!latestWeather || published?.updated > latestWeather.updated ? published : latestWeather);
+      script.remove();
+    };
+    script.onerror = () => script.remove();
     document.head.append(script);
+  }
+  if (weatherApi) {
+    refreshButton.hidden = false;
+    refreshLive();
   }
   setInterval(refresh,300000);
   document.addEventListener('visibilitychange',refresh);

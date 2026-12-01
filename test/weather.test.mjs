@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cities,forecast,observations,latestReport} from '../scripts/weather.mjs';
+import {cities,cityObservationsXml,forecast,observations,latestReport} from '../scripts/weather.mjs';
 
 test('토요일 기준 월요일부터 연도를 넘기는 닷새 · 서울 코드 · 결측값 처리',()=>{
   const now = new Date('2026-12-25T15:00:00Z');
@@ -30,4 +30,15 @@ test('최신 전국 발표문 선택과 결측 관측 검출',()=>{
 test('단기 개황의 강수량을 보존하고 후속 필드 구분자를 제거한다',()=>{
   const raw = '$0#108#202612011700#\r\n$1#\r\n* 예상 강수량\r\n제주도: 5~20mm#\r\n$2#\r\n#\r\n$3#\r\n=';
   assert.equal(latestReport(raw).body,'* 예상 강수량\n제주도: 5~20mm');
+});
+
+test('날씨누리 XML의 관측 시각과 지정한 일곱 관측소를 읽는다',()=>{
+  const ids = [108,112,133,156,143,152,159];
+  const xml = '<weather year="2026" month="12" day="2" hour="8">'+ids
+    .map((id,i) => '<local ta="'+i+'" stn_id="'+id+'">관측소</local>').join('')+'</weather>';
+  const obs = cityObservationsXml(xml);
+  assert.equal(obs.stamp,'202612020800');
+  assert.equal(obs.values.length,7);
+  assert.deepEqual(obs.values[3],['광주',3]);
+  assert.throws(()=>cityObservationsXml(xml.replace('stn_id="156"','stn_id="157"')),/광주/);
 });
