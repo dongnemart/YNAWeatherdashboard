@@ -2,3 +2,4 @@
 @media(max-width:760px){.wrap{width:calc(100% - 32px)}.mast{height:56px}.heading{margin:20px 0 12px}.current,.report{padding:20px;border-radius:16px}.current h2{font-size:21px}.cities{grid-template-columns:repeat(4,1fr);row-gap:12px}.city:nth-child(4){border:0}.city strong{font-size:24px}.copy{padding:8px}.sky-art{right:-180px}nav{margin-bottom:16px}td,th{padding:8px}.table-head{align-items:flex-start}}
 #forecaster a{display:inline-block;margin-top:12px;color:#005bc9;font-size:14px}#forecaster-status{margin:12px 0}
 #dust .scroll{margin:12px 0}#dust .report{min-width:0}#dust h3{margin:24px 0 10px}#dust h4,#dust-days p{margin:8px 0}#dust-status{color:#596578;margin:8px 0}#dust a{display:inline-block;margin-top:12px;color:#005bc9}#dust caption{text-align:left;font-weight:600} @media(max-width:480px){nav{gap:8px}nav button{font-size:14px;gap:4px}}
+.special-days{margin:0 0 12px;padding:12px 16px;border:1px solid #e0e5ee;border-radius:12px;background:#fff;color:#354153}

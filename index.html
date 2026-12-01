@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>날씨 대시보드</title><link rel="stylesheet" href="style.css?v=68966c4"><script defer src="weather-data.js"></script><script defer src="app.js?v=20261202-dust"></script></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>날씨 대시보드</title><link rel="stylesheet" href="style.css?v=20261202-special-days"><script defer src="weather-data.js"></script><script defer src="app.js?v=20261202-special-days"></script></head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
 <symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a4.5 4.5 0 0 1-.4-9 6.5 6.5 0 0 1 12.2.3A4.4 4.4 0 1 1 18 18Z"/></symbol>
@@ -11,6 +11,7 @@
 </defs></svg>
 <header><div class="wrap mast"><h1 class="brand"><span class="logo"><svg class="icon"><use href="#cloud"/></svg></span> 날씨 대시보드</h1><span class="provider">자료 제공 <b>기상청 · 에어코리아</b></span></div></header>
 <main class="wrap"><div class="heading"><span id="updated"></span><div class="date"><svg class="icon"><use href="#calendar"/></svg><span id="day"></span></div></div>
+<aside class="special-days" aria-label="오늘과 내일 특일"><p id="special-days" role="status">특일 정보를 불러오는 중입니다.</p></aside>
 <nav role="tablist" aria-label="예보 기간"><button role="tab" id="today-tab" aria-controls="today" aria-selected="true"><svg class="icon"><use href="#sun"/></svg>오늘/내일날씨</button><button role="tab" id="week-tab" aria-controls="week" aria-selected="false" tabindex="-1"><svg class="icon"><use href="#calendar"/></svg>내주날씨</button><button role="tab" id="dust-tab" aria-controls="dust" aria-selected="false" tabindex="-1"><svg class="icon"><use href="#wind"/></svg>미세먼지</button></nav>
 <p id="problem" role="status" hidden></p>
 <section id="today" role="tabpanel" aria-labelledby="today-tab">

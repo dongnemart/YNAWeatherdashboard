@@ -100,6 +100,55 @@ function stamp(s) {
 function dateOf(s) {
   return new Date(s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)+'T00:00:00+09:00');
 }
+
+const specialDayMonths = new Map();
+function specialDaysForMonth(month) {
+  if (!specialDayMonths.has(month)) {
+    const operations = ['getHoliDeInfo','getRestDeInfo','getAnniversaryInfo','get24DivisionsInfo','getSundryDayInfo'];
+    const query = new URLSearchParams({
+      ServiceKey:'0d9fc28c2bdc5f654115e885c2d52abc96f0596638295b306ea97c61389c0fe1',
+      solYear:month.slice(0,4), solMonth:month.slice(4), pageNo:'1', numOfRows:'100'
+    });
+    const pending = Promise.all(operations.map(async operation => {
+      const response = await fetch('https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/'+operation+'?'+query,{
+        signal:AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw Error('특일 API HTTP '+response.status);
+      const xml = new DOMParser().parseFromString(await response.text(),'application/xml');
+      if (xml.querySelector('resultCode')?.textContent.trim() !== '00') throw Error('특일 API 응답 오류');
+      return [...xml.querySelectorAll('items > item')].map(item => ({
+        date:item.querySelector('locdate')?.textContent.trim(),
+        name:item.querySelector('dateName')?.textContent.trim()
+      }));
+    })).then(results => results.flat()).catch(error => {
+      specialDayMonths.delete(month);
+      throw error;
+    });
+    specialDayMonths.set(month,pending);
+  }
+  return specialDayMonths.get(month);
+}
+
+async function renderSpecialDays(now) {
+  const dayStamp = date => date.toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).replaceAll('-','');
+  const today = dayStamp(now);
+  const tomorrow = dayStamp(new Date(+now+86400000));
+  const status = $('special-days');
+  status.dataset.date = today;
+  try {
+    const names = await Promise.all([today,tomorrow].map(async date => {
+      const records = await specialDaysForMonth(date.slice(0,6));
+      return [...new Set(records.filter(row => row.date === date && row.name).map(row => row.name))].join('·');
+    }));
+    if (status.dataset.date !== today) return;
+    const [todayName,tomorrowName] = names;
+    const tomorrowPrefix = todayName || tomorrowName ? '내일은' : '내일도';
+    status.textContent = '오늘은 '+(todayName || '보통날')+'입니다. '+tomorrowPrefix+' '+(tomorrowName || '보통날')+'입니다';
+  } catch {
+    if (status.dataset.date === today) status.textContent = '특일 정보를 불러오지 못했습니다.';
+  }
+}
+
 function report(id,title,icon,data, published = stamp(data.stamp)+' 발표') {
   const card = $(id);
   const open = card.querySelector('.expand')?.getAttribute('aria-expanded') === 'true';
@@ -160,6 +209,7 @@ function loadForecaster() {
 function render(data) {
   const today = new Date();
   $('day').textContent = today.toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  renderSpecialDays(today);
   const warning = $('problem');
   warning.hidden = false;
   if (!data) {
