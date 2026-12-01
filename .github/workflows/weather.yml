@@ -1,7 +1,7 @@
 name: 기상 자료 갱신
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '5,35 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
