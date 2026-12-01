@@ -16,7 +16,15 @@
 <section id="today" role="tabpanel" aria-labelledby="today-tab">
 <article class="current"><div class="sky-art" aria-hidden="true"><i></i><b></b></div><div class="current-head"><div><div class="overline">지상 관측</div><h2>주요 도시 현재 기온</h2><small id="observed"></small></div><button class="copy" id="copy-sentence"><svg class="icon"><use href="#copy"/></svg>문장 복사</button></div>
 <div id="cities" class="cities"></div><p id="sentence"></p></article>
-<div class="reports"><article id="comment" class="report"></article><article id="brief" class="report"></article></div>
+<div class="reports">
+<article id="comment" class="report"></article>
+<article id="forecaster" class="report">
+  <h2>예보관 리포트</h2>
+  <p id="forecaster-status" role="status">최신 리포트를 불러오는 중입니다.</p>
+  <a href="https://www.weather.go.kr/w/forecast/yeptv.do">기상청 옙TV에서 보기</a>
+</article>
+<article id="brief" class="report"></article>
+</div>
 </section>
 <section id="week" role="tabpanel" aria-labelledby="week-tab" hidden><article id="outlook" class="report"></article><article class="report table-box"><div class="table-head"><div><h2>주요 도시 기온 표</h2><small id="range"></small></div><button class="copy" id="copy-table"><svg class="icon"><use href="#copy"/></svg>표 복사</button></div><div class="scroll"><table aria-label="주요 도시 닷새간 최저기온과 최고기온"></table></div></article></section>
 </main><footer class="wrap">자료 출처 · 기상청 API허브<span>한국표준시 (KST)</span></footer><div id="notice" role="status"></div></body></html>

@@ -30,13 +30,13 @@ function stamp(s) {
 function dateOf(s) {
   return new Date(s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)+'T00:00:00+09:00');
 }
-function report(id,title,icon,data) {
+function report(id,title,icon,data, published = stamp(data.stamp)+' 발표') {
   const card = $(id);
   const open = card.querySelector('.expand')?.getAttribute('aria-expanded') === 'true';
   card.innerHTML = '<div class="report-title"><span class="report-icon"><svg class="icon" aria-hidden="true"><use href="#'+icon+'"/></svg></span></div>';
   card.firstChild.append(element('h2',title));
   const body = element('p',data.body.replace(/[ \t]+/g,' '),'body');
-  card.append(element('small',stamp(data.stamp)+' 발표'),body);
+  card.append(element('small',published),body);
   if (id === 'outlook') return;
   const button = element('button','','expand');
   const toggle = expanded => {
@@ -47,6 +47,44 @@ function report(id,title,icon,data) {
   toggle(open);
   button.onclick = () => toggle(button.getAttribute('aria-expanded') !== 'true');
   card.append(button);
+}
+
+function loadForecaster() {
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.setAttribute('sandbox','allow-scripts');
+  // 외부 스크립트는 격리된 프레임에서 실행하고 필요한 값만 받는다.
+  frame.srcdoc = '<meta charset="utf-8"><script src="https://www.kma.go.kr/kma/wtouch/wtouchQListJs.jsp" charset="utf-8"></script><script>' +
+    'const item = window.wtouchqlist?.list?.find(row => typeof row.content === "string" && row.content.includes("예보관리포트"));' +
+    'parent.postMessage(item ? {content:item.content, video:item.video, pubDate:item.pubDate} : null,"*");</script>';
+  function cleanup() {
+    clearTimeout(timeout);
+    window.removeEventListener('message',receive);
+    frame.remove();
+  }
+  function fail() {
+    cleanup();
+    $('forecaster-status').textContent = '최신 리포트를 불러오지 못했습니다.';
+  }
+  function receive(event) {
+    if (event.source !== frame.contentWindow || event.origin !== 'null') return;
+    const item = event.data;
+    if (typeof item?.content !== 'string' || !item.content.trim()) return fail();
+    cleanup();
+    const template = document.createElement('template');
+    template.innerHTML = item.content.replace(/<br\s*\/?>/gi,'\n');
+    const body = template.content.textContent.trim();
+    const published = typeof item.pubDate === 'string' ? item.pubDate.slice(0,16)+' 게시 · 기상청 옙TV' : '기상청 옙TV';
+    report('forecaster','예보관 리포트','doc',{body},published);
+    const match = /^https:\/\/(?:youtu\.be\/|(?:www\.)?youtube\.com\/(?:watch\?v=|embed\/))([\w-]{11})(?:[?&#].*)?$/.exec(item.video);
+    if (!match) return;
+    const link = element('a','유튜브에서 보기');
+    link.href = 'https://www.youtube.com/watch?v='+match[1];
+    $('forecaster').append(link);
+  }
+  const timeout = setTimeout(fail,15000);
+  window.addEventListener('message',receive);
+  document.body.append(frame);
 }
 
 function render(data) {
@@ -135,6 +173,7 @@ async function copy(tableMode) {
 $('copy-table').onclick = () => copy(true);
 $('copy-sentence').onclick = () => copy(false);
 render(window.weatherData);
+loadForecaster();
 if (location.protocol.startsWith('http')) {
   function refresh() {
     if (document.hidden) return;
