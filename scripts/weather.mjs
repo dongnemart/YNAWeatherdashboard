@@ -1,0 +1,80 @@
+export const cities = [
+  ['서울','11B10101','11B10102'], ['인천','11B20201'], ['수원','11B20601'],
+  ['춘천','11D10301'], ['원주','11D10401'], ['강릉','11D20501'], ['대전','11C20401'],
+  ['세종','11C20404'], ['청주','11C10301'], ['광주','11F20501'], ['전주','11F10201'],
+  ['부산','11H20201'], ['울산','11H20101'], ['대구','11H10701'], ['제주','11G00201']
+];
+const stations = [['서울',108],['인천',112],['대전',133],['광주',156],['대구',143],['울산',152],['부산',159]];
+
+export function kstStamp(time) {
+  return new Date(time.getTime() + 9 * 3600000).toISOString().replace(/\D/g,'').slice(0,12);
+}
+
+function temperature(value) {
+  if (!/^-?\d+(\.\d+)?$/.test(value ?? '')) return null;
+  const n = Number(value);
+  return n > -90 && n < 65 ? n : null;
+}
+
+export function observations(raw, stamp) {
+  const rows = raw.trim().split(/\r?\n/).map(line => line.trim().split(/\s+/));
+  const values = stations.map(([name,id]) => {
+    const row = rows.find(fields => fields[0] === stamp && Number(fields[1]) === id);
+    const ta = temperature(row?.[11]);
+    if (ta === null) throw Error(name + ' 관측값 누락');
+    return [name,ta];
+  });
+  return {stamp,values};
+}
+
+export function latestReport(raw) {
+  const reports = [];
+  for (const record of raw.split(/^\$0#/m).slice(1)) {
+    const [header, ...lines] = record.trim().split(/\r?\n/);
+    const [station, stamp] = header.split('#');
+    // 기상청 응답에서 $1 본문은 다음 필드나 레코드 끝에서 종료된다.
+    const body = lines.join('\n')
+      .replace(/^\$1#[ \t]*/, '')
+      .split(/^(?:\$\d+#|=[ \t]*$|#7777END\b)/m, 1)[0]
+      .trim().replace(/#$/, '').trim();
+    if (station === '108' && /^\d{12}$/.test(stamp) && body) reports.push({stamp, body});
+  }
+  const report = reports.sort((a,b) => b.stamp.localeCompare(a.stamp))[0];
+  if (!report) throw Error('전국 발표자료 누락');
+  return report;
+}
+
+export function forecast(short, mid, now) {
+  const dates = Array.from({length:5}, (_,i) => kstStamp(new Date(+now + (i+2)*86400000)).slice(0,8));
+  const cells = new Map();
+  function put(region, day, side, raw, stamp, priority) {
+    const value = temperature(raw?.trim());
+    if (value === null || !dates.includes(day)) return;
+    const key = [region, day, side].join('/');
+    const prev = cells.get(key);
+    if (!prev || stamp > prev.stamp || (stamp === prev.stamp && priority > prev.priority))
+      cells.set(key,{value,stamp,priority});
+  }
+  for (const [source, isShort] of [[mid,false],[short,true]]) {
+    for (const line of source.split(/\r?\n/)) {
+      const [reg,stamp,effective,mod,...fields] = line.split(',');
+      if (!/^\d{12}$/.test(stamp ?? '') || !effective) continue;
+      const day = effective.slice(0,8);
+      if (isShort && mod === 'A02') {
+        const hour = effective.slice(8,10);
+        if (hour === '00' || hour === '12') put(reg,day,hour === '00' ? 'min':'max',fields[8],stamp,1);
+      } else if (!isShort && mod === 'A01') {
+        put(reg,day,'min',fields[2],stamp,0);
+        put(reg,day,'max',fields[3],stamp,0);
+      }
+    }
+  }
+  const used = new Set();
+  const rows = cities.map(([name,low,high=low]) => [name,...dates.map(day => {
+    const pair = [[low,'min'],[high,'max']].map(([code,side]) => cells.get([code,day,side].join('/')));
+    if (pair.some(x => !x)) throw Error(name+' '+day+' 예보 누락');
+    pair.forEach(x => used.add(x.stamp));
+    return pair.map(x => x.value).join('/');
+  })]);
+  return {dates,rows,stamps:[...used].sort()};
+}
