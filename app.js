@@ -70,7 +70,8 @@ async function loadDust() {
       const date = day?.querySelector('.isanghanUI')?.textContent.trim();
       if (!date?.startsWith(label)) break;
       const description = day.querySelector('.sulmyung');
-      if (!description?.querySelector('table')) throw Error('예보 표 누락');
+      if (!description || (label !== '모레' && !description.querySelector('table')))
+        throw Error('예보 본문 또는 표 누락');
       days.append(element('h3',date));
       for (const block of description.children) {
         const table = block.querySelector('table');
