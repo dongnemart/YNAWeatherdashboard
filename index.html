@@ -9,9 +9,9 @@
 <symbol id="doc" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6"/></symbol>
 <symbol id="wind" viewBox="0 0 24 24"><path d="M3 8h12a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M4 16h4a3 3 0 1 1-2 5"/></symbol>
 </defs></svg>
-<header><div class="wrap mast"><h1 class="brand"><span class="logo"><svg class="icon"><use href="#cloud"/></svg></span> 날씨 대시보드</h1><span class="provider">자료 제공 <b>기상청</b></span></div></header>
+<header><div class="wrap mast"><h1 class="brand"><span class="logo"><svg class="icon"><use href="#cloud"/></svg></span> 날씨 대시보드</h1><span class="provider">자료 제공 <b>기상청 · 에어코리아</b></span></div></header>
 <main class="wrap"><div class="heading"><span id="updated"></span><div class="date"><svg class="icon"><use href="#calendar"/></svg><span id="day"></span></div></div>
-<nav role="tablist" aria-label="예보 기간"><button role="tab" id="today-tab" aria-controls="today" aria-selected="true"><svg class="icon"><use href="#sun"/></svg>오늘/내일날씨</button><button role="tab" id="week-tab" aria-controls="week" aria-selected="false" tabindex="-1"><svg class="icon"><use href="#calendar"/></svg>내주날씨</button></nav>
+<nav role="tablist" aria-label="예보 기간"><button role="tab" id="today-tab" aria-controls="today" aria-selected="true"><svg class="icon"><use href="#sun"/></svg>오늘/내일날씨</button><button role="tab" id="week-tab" aria-controls="week" aria-selected="false" tabindex="-1"><svg class="icon"><use href="#calendar"/></svg>내주날씨</button><button role="tab" id="dust-tab" aria-controls="dust" aria-selected="false" tabindex="-1"><svg class="icon"><use href="#wind"/></svg>미세먼지</button></nav>
 <p id="problem" role="status" hidden></p>
 <section id="today" role="tabpanel" aria-labelledby="today-tab">
 <article class="current"><div class="sky-art" aria-hidden="true"><i></i><b></b></div><div class="current-head"><div><div class="overline">지상 관측</div><h2>주요 도시 현재 기온</h2><small id="observed"></small></div><button class="copy" id="copy-sentence"><svg class="icon"><use href="#copy"/></svg>문장 복사</button></div>
@@ -27,4 +27,5 @@
 </div>
 </section>
 <section id="week" role="tabpanel" aria-labelledby="week-tab" hidden><article id="outlook" class="report"></article><article class="report table-box"><div class="table-head"><div><h2>주요 도시 기온 표</h2><small id="range"></small></div><button class="copy" id="copy-table"><svg class="icon"><use href="#copy"/></svg>표 복사</button></div><div class="scroll"><table aria-label="주요 도시 닷새간 최저기온과 최고기온"></table></div></article></section>
-</main><footer class="wrap">자료 출처 · 기상청 API허브<span>한국표준시 (KST)</span></footer><div id="notice" role="status"></div></body></html>
+<section id="dust" role="tabpanel" aria-labelledby="dust-tab" hidden><article class="report"><h2>미세먼지 농도 전망</h2><p id="dust-status" role="status"></p><div id="dust-days"></div><a href="https://airkorea.or.kr/web/dustForecast?pMENU_NO=113#dustContent">에어코리아 원문 보기</a></article></section>
+</main><footer class="wrap">자료 출처 · 기상청 · 에어코리아<span>한국표준시 (KST)</span></footer><div id="notice" role="status"></div></body></html>

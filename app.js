@@ -7,13 +7,15 @@ function activate(tab) {
     item.tabIndex = selected ? 0 : -1;
     $(item.getAttribute('aria-controls')).hidden = !selected;
   }
+  if (tab.id === 'dust-tab') loadDust();
 }
 for (const [i,tab] of tabs.entries()) {
   tab.onclick = () => activate(tab);
   tab.onkeydown = e => {
     if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
     e.preventDefault();
-    const next = tabs[e.key === 'Home' ? 0 : e.key === 'End' ? 1 : 1-i];
+    const step = e.key === 'ArrowLeft' ? -1 : 1;
+    const next = tabs[e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length-1 : (i+step+tabs.length)%tabs.length];
     activate(next);
     next.focus();
   };
@@ -23,6 +25,73 @@ function element(tag, value, className) {
   node.textContent = value;
   if (className) node.className = className;
   return node;
+}
+
+// 원본의 텍스트와 표 병합 구조만 복사한다.
+function dustTable(source) {
+  const wrap = element('div','','scroll');
+  const table = document.createElement('table');
+  table.createCaption().textContent = source.caption?.textContent.trim() || '지역별 미세먼지 예보';
+  for (const group of [source.tHead,...source.tBodies].filter(Boolean)) {
+    const section = table.appendChild(document.createElement(group.localName));
+    for (const original of group.rows) {
+      const row = section.insertRow();
+      for (const cell of original.cells) {
+        const copy = element(cell.localName,cell.textContent.trim());
+        copy.rowSpan = cell.rowSpan;
+        copy.colSpan = cell.colSpan;
+        row.append(copy);
+      }
+    }
+  }
+  wrap.append(table);
+  return wrap;
+}
+
+let dustLoading = false;
+let dustLoadedAt = 0;
+async function loadDust() {
+  if (dustLoading || Date.now()-dustLoadedAt < 300000) return;
+  dustLoading = true;
+  const status = $('dust-status');
+  const previousStatus = status.textContent;
+  status.textContent = '에어코리아 예보를 불러오는 중입니다.';
+  try {
+    const response = await fetch('https://r.jina.ai/https://airkorea.or.kr/web/dustForecast?pMENU_NO=113',{
+      headers:{'X-Respond-With':'html'}, signal:AbortSignal.timeout(45000), credentials:'omit'
+    });
+    if (!response.ok) throw Error('예보 조회 실패');
+    const template = document.createElement('template');
+    template.innerHTML = await response.text();
+    const doc = template.content;
+    let day = doc.querySelector('#dustContent');
+    const days = document.createDocumentFragment();
+    for (const label of ['오늘','내일','모레']) {
+      const date = day?.querySelector('.isanghanUI')?.textContent.trim();
+      if (!date?.startsWith(label)) break;
+      const description = day.querySelector('.sulmyung');
+      if (!description?.querySelector('table')) throw Error('예보 표 누락');
+      days.append(element('h3',date));
+      for (const block of description.children) {
+        const table = block.querySelector('table');
+        if (table) days.append(dustTable(table));
+        else if (block.matches('p,strong')) days.append(element(block.matches('strong')?'h4':'p',block.textContent.trim()));
+      }
+      day = day.nextElementSibling;
+    }
+    if (!days.childElementCount) throw Error('예보 본문 누락');
+    const issue = doc.querySelector('.whiteBlueBox')?.textContent.match(/\d{4}년\s*\d+월\s*\d+일\s*\d+시/)?.[0];
+    $('dust-days').replaceChildren(days);
+    status.textContent = issue ? issue+' 발표 · 에어코리아' : '에어코리아 발표';
+    dustLoadedAt = Date.now();
+  } catch {
+    status.textContent = dustLoadedAt ? previousStatus : '예보를 불러오지 못했습니다.';
+    const retry = element('button','다시 조회','copy');
+    retry.onclick = loadDust;
+    status.append(retry);
+  } finally {
+    dustLoading = false;
+  }
 }
 function stamp(s) {
   return Number(s.slice(4,6))+'월 '+Number(s.slice(6,8))+'일 '+s.slice(8,10)+':'+s.slice(10,12);
