@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>날씨 대시보드</title><link rel="stylesheet" href="style.css"><script defer src="weather-data.js"></script><script defer src="app.js"></script></head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a4.5 4.5 0 0 1-.4-9 6.5 6.5 0 0 1 12.2.3A4.4 4.4 0 1 1 18 18Z"/></symbol>
+<symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4H4v13h1"/></symbol>
+<symbol id="doc" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6"/></symbol>
+<symbol id="wind" viewBox="0 0 24 24"><path d="M3 8h12a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M4 16h4a3 3 0 1 1-2 5"/></symbol>
+</defs></svg>
+<header><div class="wrap mast"><h1 class="brand"><span class="logo"><svg class="icon"><use href="#cloud"/></svg></span> 날씨 대시보드</h1><span class="provider">자료 제공 <b>기상청</b></span></div></header>
+<main class="wrap"><div class="heading"><span id="updated"></span><div class="date"><svg class="icon"><use href="#calendar"/></svg><span id="day"></span></div></div>
+<nav role="tablist" aria-label="예보 기간"><button role="tab" id="today-tab" aria-controls="today" aria-selected="true"><svg class="icon"><use href="#sun"/></svg>오늘/내일날씨</button><button role="tab" id="week-tab" aria-controls="week" aria-selected="false" tabindex="-1"><svg class="icon"><use href="#calendar"/></svg>내주날씨</button></nav>
+<p id="problem" role="status" hidden></p>
+<section id="today" role="tabpanel" aria-labelledby="today-tab">
+<article class="current"><div class="sky-art" aria-hidden="true"><i></i><b></b></div><div class="current-head"><div><div class="overline">지상 관측</div><h2>주요 도시 현재 기온</h2><small id="observed"></small></div><button class="copy" id="copy-sentence"><svg class="icon"><use href="#copy"/></svg>문장 복사</button></div>
+<div id="cities" class="cities"></div><p id="sentence"></p></article>
+<div class="reports"><article id="comment" class="report"></article><article id="brief" class="report"></article></div>
+</section>
+<section id="week" role="tabpanel" aria-labelledby="week-tab" hidden><article id="outlook" class="report"></article><article class="report table-box"><div class="table-head"><div><h2>주요 도시 기온 표</h2><small id="range"></small></div><button class="copy" id="copy-table"><svg class="icon"><use href="#copy"/></svg>표 복사</button></div><div class="scroll"><table aria-label="주요 도시 닷새간 최저기온과 최고기온"></table></div></article></section>
+</main><footer class="wrap">자료 출처 · 기상청 API허브<span>한국표준시 (KST)</span></footer><div id="notice" role="status"></div></body></html>

@@ -1,0 +1,149 @@
+const $ = id => document.getElementById(id);
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function activate(tab) {
+  for (const item of tabs) {
+    const selected = item === tab;
+    item.setAttribute('aria-selected',selected);
+    item.tabIndex = selected ? 0 : -1;
+    $(item.getAttribute('aria-controls')).hidden = !selected;
+  }
+}
+for (const [i,tab] of tabs.entries()) {
+  tab.onclick = () => activate(tab);
+  tab.onkeydown = e => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    const next = tabs[e.key === 'Home' ? 0 : e.key === 'End' ? 1 : 1-i];
+    activate(next);
+    next.focus();
+  };
+}
+function element(tag, value, className) {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+function stamp(s) {
+  return Number(s.slice(4,6))+'월 '+Number(s.slice(6,8))+'일 '+s.slice(8,10)+':'+s.slice(10,12);
+}
+function dateOf(s) {
+  return new Date(s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)+'T00:00:00+09:00');
+}
+function report(id,title,icon,data) {
+  const card = $(id);
+  const open = card.querySelector('.expand')?.getAttribute('aria-expanded') === 'true';
+  card.innerHTML = '<div class="report-title"><span class="report-icon"><svg class="icon" aria-hidden="true"><use href="#'+icon+'"/></svg></span></div>';
+  card.firstChild.append(element('h2',title));
+  const body = element('p',data.body.replace(/[ \t]+/g,' '),'body');
+  card.append(element('small',stamp(data.stamp)+' 발표'),body);
+  if (id === 'outlook') return;
+  const button = element('button','','expand');
+  const toggle = expanded => {
+    body.classList.toggle('clamped',!expanded);
+    button.setAttribute('aria-expanded',expanded);
+    button.textContent = expanded ? '접기  −' : '전체 보기  ＋';
+  };
+  toggle(open);
+  button.onclick = () => toggle(button.getAttribute('aria-expanded') !== 'true');
+  card.append(button);
+}
+
+function render(data) {
+  const today = new Date();
+  $('day').textContent = today.toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  const warning = $('problem');
+  warning.hidden = false;
+  if (!data) {
+    warning.textContent = '기상 자료를 불러오지 못했습니다. 잠시 뒤 다시 접속해 주세요.';
+    $('copy-table').disabled = $('copy-sentence').disabled = true;
+    return;
+  }
+  const age = (+today - +dateOf(data.obs.stamp))/3600000 - Number(data.obs.stamp.slice(8,10));
+  warning.textContent = age >= 2 ? '관측 자료 갱신이 지연되고 있습니다. 각 자료의 기준 시각을 확인해 주세요.' : '';
+  const expectedStart = new Date(+today + (48+9)*3600000).toISOString().slice(0,10).replaceAll('-','');
+  if (data.table.dates[0] !== expectedStart)
+    warning.textContent = '이전 날짜에 수집한 자료입니다. 오늘 기준 예보표가 갱신되기 전까지 마지막 발표 자료를 표시합니다.';
+  warning.hidden = !warning.textContent;
+  $('copy-table').disabled = $('copy-sentence').disabled = false;
+  $('updated').textContent = stamp(data.updated)+' 갱신';
+  $('observed').textContent = stamp(data.obs.stamp)+' 관측 · °C';
+  const hour = Number(data.obs.stamp.slice(8,10));
+  const parts = data.obs.values.map(([city,temp]) => city+' '+temp+'도');
+  $('sentence').textContent = (hour<12?'오전 ':'오후 ')+(hour%12 || 12)+'시 현재 주요 도시 기온은 '+parts.join(', ')+'다.';
+  $('cities').replaceChildren(...data.obs.values.map(([city,temp]) => {
+    const cell = element('div',city,'city');
+    const value = element('strong',temp);
+    value.append(element('sup','°'));
+    cell.append(value);
+    return cell;
+  }));
+  report('comment','날씨 해설','doc',data.comment);
+  report('brief','단기 개황','wind',data.brief);
+  report('outlook','중기개황','wind',data.outlook);
+  const table = document.querySelector('table');
+  table.replaceChildren();
+  const header = table.createTHead().insertRow();
+  const labels = data.table.dates.map(d => {
+    const dow = dateOf(d).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',weekday:'short'});
+    return Number(d.slice(6,8))+'일('+dow+')';
+  });
+  for (const label of ['도시',...labels]) {
+    const th = element('th',label);
+    th.scope = 'col';
+    header.append(th);
+  }
+  const body = table.createTBody();
+  for (const [city,...values] of data.table.rows) {
+    const row = body.insertRow();
+    const name = element('th',city);
+    name.scope = 'row';
+    row.append(name,...values.map(value => element('td',value)));
+  }
+  $('range').textContent = '최저/최고기온 (°C) · '+data.table.stamps.map(stamp).join(', ')+' 발표';
+}
+let timer;
+function notify(value) {
+  $('notice').textContent = value;
+  clearTimeout(timer);
+  timer = setTimeout(() => $('notice').textContent = '',3500);
+}
+async function copy(tableMode) {
+  const table = document.querySelector('table');
+  const text = tableMode ? [...table.rows].map(row => [...row.cells].map(c => c.textContent).join('\t')).join('\n') : $('sentence').textContent;
+  const html = tableMode ? table.outerHTML : '';
+  try {
+    if (tableMode) await navigator.clipboard.write([new ClipboardItem({
+      'text/plain':new Blob([text],{type:'text/plain'}),
+      'text/html':new Blob([html],{type:'text/html'})
+    })]);
+    else await navigator.clipboard.writeText(text);
+  } catch {
+    function onCopy(e) {
+      e.preventDefault();
+      e.clipboardData.setData('text/plain',text);
+      if (tableMode) e.clipboardData.setData('text/html',html);
+    }
+    document.addEventListener('copy',onCopy);
+    let ok;
+    try { ok = document.execCommand('copy'); }
+    finally { document.removeEventListener('copy',onCopy); }
+    if (!ok) return notify('복사 권한을 확인해 주세요.');
+  }
+  notify(tableMode ? '기온 표를 복사했습니다.' : '기온 문장을 복사했습니다.');
+}
+$('copy-table').onclick = () => copy(true);
+$('copy-sentence').onclick = () => copy(false);
+render(window.weatherData);
+if (location.protocol.startsWith('http')) {
+  function refresh() {
+    if (document.hidden) return;
+    const script = document.createElement('script');
+    script.src = 'weather-data.js?t='+Date.now();
+    script.onload = () => { render(window.weatherData); script.remove(); };
+    script.onerror = () => { render(window.weatherData); script.remove(); };
+    document.head.append(script);
+  }
+  setInterval(refresh,300000);
+  document.addEventListener('visibilitychange',refresh);
+}
