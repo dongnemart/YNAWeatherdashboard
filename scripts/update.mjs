@@ -36,7 +36,7 @@ const [obs, comment, brief, outlook, short, mid] = await Promise.all([
   current(),
   read(endpoints.commentary,{tmfc1:start,tmfc2:end}),
   read(endpoints.brief,period), read(endpoints.outlook,period),
-  read(endpoints.short), read(endpoints.mid)
+  read(endpoints.short,period), read(endpoints.mid,period)
 ]);
 const snapshot = {updated:end,obs,comment:latestReport(comment),
   brief:latestReport(brief),outlook:latestReport(outlook),table:forecast(short,mid,now)};
