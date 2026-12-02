@@ -63,17 +63,20 @@ export function forecastDates(now) {
   return Array.from({length:5}, (_,i) => kstStamp(new Date(+now + (i+2)*86400000)).slice(0,8));
 }
 
-export function forecast(short, mid, now) {
+export function forecast(short, mid, now, preferred = [], website = []) {
   const dates = forecastDates(now);
   const cells = new Map();
-  function put(region, day, side, raw, stamp, priority) {
-    const value = temperature(raw?.trim());
+  function put(region, day, side, raw, stamp, priority, source = 1) {
+    const value = temperature(String(raw ?? '').trim());
     if (value === null || !dates.includes(day)) return;
     const key = [region, day, side].join('/');
     const prev = cells.get(key);
-    if (!prev || stamp > prev.stamp || (stamp === prev.stamp && priority > prev.priority))
-      cells.set(key,{value,stamp,priority});
+    if (!prev || source > prev.source || (source === prev.source &&
+        (stamp > prev.stamp || (stamp === prev.stamp && priority > prev.priority))))
+      cells.set(key,{value,stamp,priority,source});
   }
+  for (const [region,day,side,value,stamp,priority] of website) put(region,day,side,value,stamp,priority,0);
+  for (const [region,day,side,value,stamp,priority] of preferred) put(region,day,side,value,stamp,priority,2);
   for (const [source, isShort] of [[mid,false],[short,true]]) {
     for (const line of source.split(/\r?\n/)) {
       const columns = isShort || line.includes(',') ? line.split(',') : line.trim().split(/\s+/);
@@ -90,12 +93,16 @@ export function forecast(short, mid, now) {
     }
   }
   const used = new Set();
+  const missing = new Set();
   const rows = cities.map(([name,low,high=low]) => [name,...dates.map(day => {
     const pair = [[low,'min'],[high,'max']].map(([code,side]) => cells.get([code,day,side].join('/')));
-    if (pair.some(x => !x)) throw Error(name+' '+day+' 예보 누락');
-    pair.forEach(x => used.add(x.stamp));
+    if (!pair[0]) missing.add(low);
+    if (!pair[1]) missing.add(high);
+    if (pair.some(x => !x)) return '';
+    pair.forEach(x => { if (x.stamp) used.add(x.stamp); });
     return pair.map(x => x.value).join('/');
   })]);
+  if (missing.size) throw Object.assign(Error('기온 예보 누락: '+[...missing].join(', ')),{missing});
   return {dates,rows,stamps:[...used].sort()};
 }
 

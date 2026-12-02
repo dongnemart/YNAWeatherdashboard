@@ -1,0 +1,88 @@
+import { cities, kstStamp } from './weather.mjs';
+
+const base = 'https://apis.data.go.kr/1360000/';
+const shortKey = '0d9fc28c2bdc5f654115e885c2d52abc96f0596638295b306ea97c61389c0fe1';
+const midKey = '0d9fc28c2bdc5f654115e885c2d52abc96f0596638295b306ea97c61389c0fe1';
+const codes = [...new Set(cities.flatMap(city => city.slice(1)))];
+
+async function items(operation, params, signal = AbortSignal.timeout(8000)) {
+  const short = operation === 'getLandFcst' || operation === 'getWthrSituation';
+  const query = new URLSearchParams({
+    ...params, ServiceKey: short ? shortKey : midKey, pageNo:1, numOfRows:30, dataType:'JSON'
+  });
+  const service = short ? 'VilageFcstMsgService' : 'MidFcstInfoService';
+  const response = await fetch(base+service+'/'+operation+'?'+query,{signal});
+  if (!response.ok) throw Error(operation+' HTTP '+response.status);
+  const data = (await response.json()).response;
+  const rows = data?.body?.items?.item;
+  if (data?.header?.resultCode !== '00' || !Array.isArray(rows) || !rows.length)
+    throw Error(operation+' 예보 자료 누락');
+  return rows;
+}
+
+function report(stamp, body) {
+  if (!/^\d{12}$/.test(stamp) || typeof body !== 'string' || !body.trim())
+    throw Error('공공데이터포털 발표문 누락');
+  return {stamp:String(stamp),body:body.trim()};
+}
+
+export async function govBrief() {
+  const [row] = await items('getWthrSituation',{stnId:108});
+  return report(row.tmFc,row.wfSv1);
+}
+
+function midIssue(now) {
+  const time = new Date(+now-6*3600000);
+  const stamp = kstStamp(time);
+  return stamp.slice(0,8)+(Number(stamp.slice(8,10)) >= 12 ? '1800' : '0600');
+}
+
+export async function govOutlook(now) {
+  for (const time of [now,new Date(+now-12*3600000)]) {
+    const tmFc = midIssue(time);
+    try {
+      const [row] = await items('getMidFcst',{stnId:108,tmFc});
+      return report(tmFc,row.wfSv);
+    } catch (error) { if (time !== now) throw error; }
+  }
+}
+
+function midnight(stamp) {
+  return Date.parse(stamp.slice(0,4)+'-'+stamp.slice(4,6)+'-'+stamp.slice(6,8)+'T00:00:00+09:00');
+}
+
+export function govShortTemperatures(rows) {
+  return rows.flatMap(({announceTime,numEf,regId,ta}) => {
+    const stamp = String(announceTime);
+    if (!/^\d{12}$/.test(stamp) || !Number.isInteger(numEf) || numEf < 0) return [];
+    // 05시 발표의 발효번호 0은 00시, 11시·17시 발표는 12시다.
+    const step = numEf+(Number(stamp.slice(8,10)) >= 11 ? 1 : 0);
+    const date = kstStamp(new Date(midnight(stamp)+step*12*3600000)).slice(0,8);
+    return [[regId,date,step%2 ? 'max' : 'min',ta,stamp,1]];
+  });
+}
+
+export function govMidTemperatures(row, stamp) {
+  return Array.from({length:8},(_,i) => i+3).flatMap(offset => {
+    const date = kstStamp(new Date(midnight(stamp)+offset*86400000)).slice(0,8);
+    return [['min','Min'],['max','Max']].map(([side,field]) => [
+      row.regId,date,side,row['ta'+field+offset],stamp,0
+    ]);
+  });
+}
+
+export async function govTemperatures(now) {
+  const tmFc = midIssue(now);
+  const signal = AbortSignal.timeout(12000);
+  // 동시에 너무 많은 연결을 열지 않도록 두 도시씩 조회한다.
+  const result = [];
+  for (let i=0;i<codes.length && !signal.aborted;i+=2) {
+    const batch = await Promise.allSettled(codes.slice(i,i+2).flatMap(regId => [
+      items('getLandFcst',{regId},signal).then(govShortTemperatures),
+      items('getMidTa',{regId,tmFc},signal).then(([row]) => govMidTemperatures(row,tmFc))
+    ]));
+    for (const part of batch) if (part.status === 'fulfilled') result.push(...part.value);
+    if (i === 0 && !result.length) throw Error('공공데이터포털 기온예보 응답 없음');
+  }
+  return result;
+}

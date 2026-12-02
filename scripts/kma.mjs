@@ -1,5 +1,7 @@
 import iconv from 'iconv-lite';
 import { Buffer } from 'node:buffer';
+import { govBrief, govOutlook, govTemperatures } from './govdata.mjs';
+import { websiteTemperatures } from './website-temperature.mjs';
 import { cityObservationsXml, commentaryPage, forecast, forecastDates, kstStamp, latestReport, midTermPage, observations, preferFresh, shortTermPage } from './weather.mjs';
 
 const endpoints = {
@@ -62,6 +64,34 @@ function orPage(request, key) {
     return chosen;
   });
 }
+
+async function preferredReport(primary, endpoint, period, key) {
+  try { return await primary(); }
+  catch {
+    try { return latestReport(await read(endpoint,period)); }
+    catch {
+      const [url,parse] = pages[key];
+      return parse(await read(url));
+    }
+  }
+}
+
+async function temperatureTable(now,period,dates) {
+  const preferred = await govTemperatures(now).catch(() => []);
+  try { return forecast('','',now,preferred); }
+  catch {
+    const [short,mid] = await Promise.all([
+      read(endpoints.short,period).catch(() => ''),
+      read(endpoints.mid,{...period,tmef1:dates[0],tmef2:dates.at(-1)}).catch(() => '')
+    ]);
+    try { return forecast(short,mid,now,preferred); }
+    catch (error) {
+      if (!error.missing) throw error;
+      return forecast(short,mid,now,preferred,await websiteTemperatures(now,error.missing));
+    }
+  }
+}
+
 export async function collectWeather(now = new Date(), loadPrevious) {
   const start = kstStamp(new Date(+now - 48*3600000));
   const end = kstStamp(now);
@@ -70,12 +100,9 @@ export async function collectWeather(now = new Date(), loadPrevious) {
   const requests = {
     obs: collectObservations(now),
     comment: orPage(read(endpoints.commentary,{tmfc1:start,tmfc2:end}).then(latestReport),'comment'),
-    brief: orPage(read(endpoints.brief,period).then(latestReport),'brief'),
-    outlook: orPage(read(endpoints.outlook,period).then(latestReport),'outlook'),
-    table: Promise.all([
-      read(endpoints.short,period,true),
-      read(endpoints.mid,{...period,tmef1:dates[0],tmef2:dates.at(-1)},true)
-    ]).then(([short,mid]) => forecast(short,mid,now))
+    brief: preferredReport(govBrief,endpoints.brief,period,'brief'),
+    outlook: preferredReport(() => govOutlook(now),endpoints.outlook,period,'outlook'),
+    table: temperatureTable(now,period,dates)
   };
   const keys = Object.keys(requests);
   const results = await Promise.allSettled(Object.values(requests));

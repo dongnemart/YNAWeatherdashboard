@@ -57,7 +57,7 @@ export default {
         return reply({error:'Not found'},404);
 
       const now = new Date();
-      const key = new URL('/_cache/weather-v2/'+kstStamp(now).slice(0,8),url).href;
+      const key = new URL('/_cache/weather-v3/'+kstStamp(now).slice(0,8),url).href;
       const [cached,manualResponse] = await Promise.all([cache.match(key),cache.match(obsKey)]);
       const manual = manualResponse ? await manualResponse.json() : null;
       const refresh = async previous => {

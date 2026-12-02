@@ -264,7 +264,7 @@ function render(data) {
   renderObservation(obs);
   report('comment','날씨 해설','doc',data.comment);
   report('brief','단기 개황','wind',data.brief);
-  report('outlook','중기개황','wind',data.outlook);
+  report('outlook','중기 개황','wind',data.outlook);
   const table = document.querySelector('table');
   table.replaceChildren();
   const header = table.createTHead().insertRow();

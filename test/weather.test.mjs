@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cities,cityObservationsXml,commentaryPage,forecast,midTermPage,observations,latestReport,preferFresh,shortTermPage} from '../scripts/weather.mjs';
 import {decodeKma} from '../scripts/kma.mjs';
+import {govShortTemperatures,govMidTemperatures} from '../scripts/govdata.mjs';
+import {websiteTemperatureRows} from '../scripts/website-temperature.mjs';
 
 test('토요일 기준 월요일부터 연도를 넘기는 닷새 · 서울 코드 · 결측값 처리',()=>{
   const now = new Date('2026-12-25T15:00:00Z');
@@ -21,6 +23,15 @@ test('토요일 기준 월요일부터 연도를 넘기는 닷새 · 서울 코�
   assert.deepEqual(result.rows[0],['서울','0/8','-2/8','-2/8','-2/8','-2/8']);
   assert.equal(result.rows.length,15);
   assert.deepEqual(forecast(short.join('\n'),mid.map(row=>row.replaceAll(',','   ')).join('\n'),now),result);
+  const first = dates[0];
+  const low = '11B10101';
+  const preferred = govShortTemperatures([{regId:low,announceTime:202612260500,numEf:4,ta:'-3'}]);
+  assert.deepEqual(preferred[0].slice(0,4),[low,first,'min','-3']);
+  assert.equal(forecast(short.join('\n'),mid.join('\n'),now,preferred).rows[0][1],'-3/8');
+  const high = govMidTemperatures({regId:'11B10102',taMax3:12},'202612250600');
+  assert.equal(forecast(short.join('\n'),mid.join('\n'),now,high).rows[0][1],'0/12');
+  const website = websiteTemperatureRows('const rawDailyItems = [{"date":"2026-12-28","tmnText":"-9℃","tmxText":"10℃","midtermForecast":false}];',low,now);
+  assert.equal(forecast(short.join('\n'),mid.join('\n'),now,[],website).rows[0][1],'0/8');
 });
 
 test('UTF-8과 기상청 CP949 응답을 같은 한글로 읽는다',()=>{
