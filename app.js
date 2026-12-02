@@ -207,6 +207,8 @@ function loadForecaster() {
 }
 
 let latestWeather;
+let workerUnavailable = false;
+let browserForecastShown = false;
 let manualObservation;
 function renderObservation(obs) {
   $('copy-sentence').disabled = false;
@@ -233,7 +235,10 @@ function mergeWeather(current, incoming) {
   if (!incoming) return current;
   const merged = {...incoming};
   for (const key of ['comment','brief','outlook','obs']) merged[key] = newerPart(current[key], incoming[key]);
-  if ((current.table?.stamps?.at(-1) ?? '') > (incoming.table?.stamps?.at(-1) ?? '')) merged.table = current.table;
+  const currentDay = current.table?.dates[0] ?? '';
+  const incomingDay = incoming.table?.dates[0] ?? '';
+  if (currentDay > incomingDay || (currentDay === incomingDay &&
+      (current.table?.stamps?.at(-1) ?? '') > (incoming.table?.stamps?.at(-1) ?? ''))) merged.table = current.table;
   merged.updated = [current.updated, incoming.updated].filter(Boolean).sort().at(-1);
   return merged;
 }
@@ -250,22 +255,34 @@ function render(data) {
     return;
   }
   latestWeather = data;
-  const obs = manualObservation?.stamp >= data.obs.stamp ? manualObservation : data.obs;
-  const age = (+today - +dateOf(obs.stamp))/3600000 - Number(obs.stamp.slice(8,10));
+  const obs = manualObservation?.stamp >= (data.obs?.stamp ?? '') ? manualObservation : data.obs;
+  const age = obs ? (+today - +dateOf(obs.stamp))/3600000 - Number(obs.stamp.slice(8,10)) : 0;
   warning.textContent = age >= 2 ? '관측 자료 갱신이 지연되고 있습니다. 각 자료의 기준 시각을 확인해 주세요.' : '';
   if (!warning.textContent && data.fallback)
     warning.textContent = '일부 자료의 조회가 지연되어 마지막 정상 자료를 함께 표시합니다.';
   const expectedStart = new Date(+today + (48+9)*3600000).toISOString().slice(0,10).replaceAll('-','');
-  if (data.table.dates[0] !== expectedStart)
+  if (data.table && data.table.dates[0] !== expectedStart)
     warning.textContent = '이전 날짜에 수집한 자료입니다. 오늘 기준 예보표가 갱신되기 전까지 마지막 발표 자료를 표시합니다.';
+  if (workerUnavailable) {
+    const message = browserForecastShown
+      ? '실시간 서버에 연결할 수 없어 공공데이터포털에서 예보를 직접 조회했습니다.'
+      : '실시간 서버에 연결할 수 없어 마지막 정상 자료를 표시합니다.';
+    warning.textContent = [message,warning.textContent].filter(Boolean).join(' ');
+  }
   warning.hidden = !warning.textContent;
-  $('copy-table').disabled = false;
-  $('updated').textContent = stamp(data.updated)+' 전체 갱신';
-  renderObservation(obs);
-  report('comment','날씨 해설','doc',data.comment);
-  report('brief','단기 개황','wind',data.brief);
-  report('outlook','중기 개황','wind',data.outlook);
-  const table = document.querySelector('table');
+  $('copy-table').disabled = !data.table;
+  $('copy-sentence').disabled = !obs;
+  $('updated').textContent = data.updated ? stamp(data.updated)+' 전체 갱신' : '';
+  if (obs) renderObservation(obs);
+  $('comment').hidden = !data.comment;
+  $('brief').hidden = !data.brief;
+  $('outlook').hidden = !data.outlook;
+  if (data.comment) report('comment','날씨 해설','doc',data.comment);
+  if (data.brief) report('brief','단기 개황','wind',data.brief);
+  if (data.outlook) report('outlook','중기 개황','wind',data.outlook);
+  const table = document.querySelector('#week table');
+  table.closest('.table-box').hidden = !data.table;
+  if (!data.table) return;
   table.replaceChildren();
   const header = table.createTHead().insertRow();
   const labels = data.table.dates.map(d => {
@@ -338,7 +355,7 @@ refreshButton.onclick = async () => {
     else renderObservation(manualObservation);
     notify(stamp(obs.stamp)+' 관측 자료를 확인했습니다.');
   } catch {
-    notify('기온 갱신에 실패했습니다. 잠시 뒤 다시 시도해 주세요.');
+    notify('현재 기온을 실시간으로 조회할 수 없습니다. 기존 관측 시각을 확인해 주세요.');
   } finally {
     refreshButton.disabled = false;
     refreshButton.textContent = '갱신';
@@ -350,13 +367,20 @@ loadForecaster();
 if (location.protocol.startsWith('http')) {
   async function refreshLive() {
     try {
-      render(mergeWeather(latestWeather, await liveWeather('/weather')));
+      const data = await liveWeather('/weather');
+      workerUnavailable = false;
+      browserForecastShown = false;
+      render(mergeWeather(latestWeather,data));
     } catch {
+      workerUnavailable = true;
       const warning = $('problem');
-      if (latestWeather && warning.hidden) {
-        warning.textContent = '실시간 조회에 실패해 마지막 정상 자료를 표시합니다.';
-        warning.hidden = false;
-      }
+      warning.textContent = '실시간 서버에 연결할 수 없어 공공데이터포털에서 예보를 조회하는 중입니다.';
+      warning.hidden = false;
+      const backup = await import('./scripts/browser-forecast.mjs')
+        .then(module => module.loadBrowserForecast())
+        .catch(() => ({}));
+      browserForecastShown = Object.keys(backup).length > 0;
+      render(browserForecastShown ? mergeWeather(latestWeather,backup) : latestWeather);
     }
   }
   function refresh() {
