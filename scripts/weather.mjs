@@ -98,3 +98,57 @@ export function forecast(short, mid, now) {
   })]);
   return {dates,rows,stamps:[...used].sort()};
 }
+
+// ponytail: 기상청 페이지는 서버가 그린 고정 클래스 HTML이라 정규식으로 읽는다. 중첩이 깨지면 DOM 파서로 바꾼다.
+function pageStamp(text) {
+  const marks = text.matchAll(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일[\s\S]{0,40}?(\d{1,2})\s*[:시]\s*(\d{2})/g);
+  const found = [...marks].at(-1);
+  if (!found) return '';
+  return found[1] + found.slice(2).map(value => value.padStart(2,'0')).join('');
+}
+
+function pageText(html) {
+  return html
+    .replace(/<br\s*\/?>/gi,'\n')
+    .replace(/<\/(?:span|p|li|div)>/gi,'\n')
+    .replace(/<[^>]+>/g,'')
+    .replace(/&nbsp;/g,' ')
+    .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')
+    .replace(/&#(\d+);/g,(_, code) => String.fromCharCode(Number(code)))
+    .split('\n').map(line => line.replace(/[ \t]+/g,' ').trim()).filter(Boolean)
+    .join('\n');
+}
+
+function pageRegion(html, marker) {
+  const start = html.indexOf(marker);
+  if (start < 0) throw Error('기상청 페이지 영역 누락');
+  return html.slice(start);
+}
+
+export function shortTermPage(html) {
+  const region = pageRegion(html,'id="after-dfs-forecast"');
+  const summary = region.match(/<p class="summary">([\s\S]*?)<\/p>/);
+  const stamp = pageStamp(region.slice(0, summary?.index ?? 0).match(/class="cmp-view-announce"([\s\S]*?)<\/div>/)?.[1] ?? '');
+  if (!summary || !stamp) throw Error('단기 개황 누락');
+  return {stamp, body:pageText(summary[1])};
+}
+
+export function midTermPage(html) {
+  const start = html.indexOf('class="box-summary"');
+  if (start < 0) throw Error('중기 개황 누락');
+  const item = html.slice(start).match(/<ul class="txt">\s*<li>([\s\S]*?)<\/li>/);
+  const stamp = pageStamp(html.slice(Math.max(0, start - 1000), start));
+  if (!item || !stamp) throw Error('중기 개황 누락');
+  return {stamp, body:pageText(item[1])};
+}
+
+export function commentaryPage(html) {
+  const start = html.indexOf('class="cmp-view-content"');
+  if (start < 0) throw Error('날씨 해설 누락');
+  const head = html.slice(Math.max(0, start - 1200), start);
+  const announce = head.match(/class="cmp-view-announce"([\s\S]*?)<\/div>/)?.[1] ?? '';
+  const paragraph = html.slice(start).match(/<p>([\s\S]*?)<\/p>/);
+  const stamp = pageStamp(announce);
+  if (!paragraph || !stamp) throw Error('날씨 해설 누락');
+  return {stamp, body:pageText(paragraph[1])};
+}

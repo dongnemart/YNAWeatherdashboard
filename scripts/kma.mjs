@@ -1,6 +1,6 @@
 import iconv from 'iconv-lite';
 import { Buffer } from 'node:buffer';
-import { cityObservationsXml, forecast, forecastDates, kstStamp, latestReport, observations } from './weather.mjs';
+import { cityObservationsXml, commentaryPage, forecast, forecastDates, kstStamp, latestReport, midTermPage, observations, shortTermPage } from './weather.mjs';
 
 const endpoints = {
   observations: 'https://apihub.kma.go.kr/api/typ01/url/kma_sfctm2.php?stn=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
@@ -9,6 +9,11 @@ const endpoints = {
   outlook: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_ws.php?stn=108&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   short: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_dl2.php?disp=1&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   mid: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_wc.php?disp=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA'
+};
+const pages = {
+  comment: ['https://www.weather.go.kr/w/special-report/list.do', commentaryPage],
+  brief: ['https://www.weather.go.kr/w/forecast/overall/short-term.do', shortTermPage],
+  outlook: ['https://www.weather.go.kr/w/forecast/overall/mid-term.do', midTermPage]
 };
 
 export function decodeKma(bytes) {
@@ -48,6 +53,10 @@ export async function collectObservations(now = new Date()) {
   }
   throw hubError;
 }
+function orPage(request, key) {
+  const [url, parse] = pages[key];
+  return request.catch(() => read(url).then(parse));
+}
 export async function collectWeather(now = new Date(), loadPrevious) {
   const start = kstStamp(new Date(+now - 48*3600000));
   const end = kstStamp(now);
@@ -55,9 +64,9 @@ export async function collectWeather(now = new Date(), loadPrevious) {
   const dates = forecastDates(now);
   const requests = {
     obs: collectObservations(now),
-    comment: read(endpoints.commentary,{tmfc1:start,tmfc2:end},true).then(latestReport),
-    brief: read(endpoints.brief,period,true).then(latestReport),
-    outlook: read(endpoints.outlook,period,true).then(latestReport),
+    comment: orPage(read(endpoints.commentary,{tmfc1:start,tmfc2:end},true).then(latestReport),'comment'),
+    brief: orPage(read(endpoints.brief,period,true).then(latestReport),'brief'),
+    outlook: orPage(read(endpoints.outlook,period,true).then(latestReport),'outlook'),
     table: Promise.all([
       read(endpoints.short,period,true),
       read(endpoints.mid,{...period,tmef1:dates[0],tmef2:dates.at(-1)},true)

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cities,cityObservationsXml,forecast,observations,latestReport} from '../scripts/weather.mjs';
+import {cities,cityObservationsXml,commentaryPage,forecast,midTermPage,observations,latestReport,shortTermPage} from '../scripts/weather.mjs';
 import {decodeKma} from '../scripts/kma.mjs';
 
 test('토요일 기준 월요일부터 연도를 넘기는 닷새 · 서울 코드 · 결측값 처리',()=>{
@@ -37,6 +37,19 @@ test('최신 전국 발표문 선택과 결측 관측 검출',()=>{
 test('단기 개황의 강수량을 보존하고 후속 필드 구분자를 제거한다',()=>{
   const raw = '$0#108#202612011700#\r\n$1#\r\n* 예상 강수량\r\n제주도: 5~20mm#\r\n$2#\r\n#\r\n$3#\r\n=';
   assert.equal(latestReport(raw).body,'* 예상 강수량\n제주도: 5~20mm');
+});
+
+test('API 실패 시 기상청 페이지의 개황과 해설을 읽는다',()=>{
+  const brief = shortTermPage('<div id="after-dfs-forecast"><div class="cmp-view-announce"><span>2026년 12월 02일 (수)요일 05:00 발표</span></div><p class="summary"><span class="depth_1">□ (종합) 비</span><span class="depth_2">○ (오늘) 흐림<br />낮 비</span></p></div>');
+  assert.equal(brief.stamp,'202612020500');
+  assert.equal(brief.body,'□ (종합) 비\n○ (오늘) 흐림\n낮 비');
+  const outlook = midTermPage('<span>2026년 12월 01일 (화)요일 18:00</span><div class="box-summary"><ul class="txt"><li>○ (강수) 비<br />○ (기온) 높음</li></ul></div>');
+  assert.equal(outlook.stamp,'202612011800');
+  assert.equal(outlook.body,'○ (강수) 비\n○ (기온) 높음');
+  const comment = commentaryPage('<div class="cmp-view-announce"><span>2026년 12월 02일 10시 10분</span></div><div class="cmp-view-content"><p>&lt;중점 사항&gt;<br />○ 건조</p></div>');
+  assert.equal(comment.stamp,'202612021010');
+  assert.equal(comment.body,'<중점 사항>\n○ 건조');
+  assert.throws(()=>shortTermPage('<p class="summary">없음</p>'),/누락/);
 });
 
 test('날씨누리 XML의 관측 시각과 지정한 일곱 관측소를 읽는다',()=>{
