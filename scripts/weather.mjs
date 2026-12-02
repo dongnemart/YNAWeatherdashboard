@@ -59,8 +59,12 @@ export function latestReport(raw) {
   return report;
 }
 
+export function forecastDates(now) {
+  return Array.from({length:5}, (_,i) => kstStamp(new Date(+now + (i+2)*86400000)).slice(0,8));
+}
+
 export function forecast(short, mid, now) {
-  const dates = Array.from({length:5}, (_,i) => kstStamp(new Date(+now + (i+2)*86400000)).slice(0,8));
+  const dates = forecastDates(now);
   const cells = new Map();
   function put(region, day, side, raw, stamp, priority) {
     const value = temperature(raw?.trim());
@@ -72,7 +76,8 @@ export function forecast(short, mid, now) {
   }
   for (const [source, isShort] of [[mid,false],[short,true]]) {
     for (const line of source.split(/\r?\n/)) {
-      const [reg,stamp,effective,mod,...fields] = line.split(',');
+      const columns = isShort || line.includes(',') ? line.split(',') : line.trim().split(/\s+/);
+      const [reg,stamp,effective,mod,...fields] = columns;
       if (!/^\d{12}$/.test(stamp ?? '') || !effective) continue;
       const day = effective.slice(0,8);
       if (isShort && mod === 'A02') {

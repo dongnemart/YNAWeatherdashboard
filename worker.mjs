@@ -15,23 +15,15 @@ function save(cache, key, data, lifetime = ttl) {
   return cache.put(key,Response.json(data,{headers:{'Cache-Control':'max-age='+lifetime}}));
 }
 
-async function weatherWithFallback(now) {
-  const current = collectObservations(now);
-  try {
-    return await collectWeather(now,current);
-  } catch (error) {
-    console.warn('마지막 배포 예보 사용',error.message);
-    const [published,obs] = await Promise.all([
-      fetch(origin+'/YNAWeatherdashboard/weather-data.js',{cache:'no-store',signal:AbortSignal.timeout(8000)}),
-      current
-    ]);
-    if (!published.ok) throw error;
-    const script = await published.text();
-    const prefix = 'window.weatherData = ';
-    if (!script.startsWith(prefix)) throw error;
-    const snapshot = JSON.parse(script.slice(prefix.length).trim().replace(/;$/,''));
-    return {...snapshot,obs,fallback:true};
-  }
+async function publishedWeather() {
+  const published = await fetch(origin+'/YNAWeatherdashboard/weather-data.js',{
+    cache:'no-store',signal:AbortSignal.timeout(8000)
+  });
+  if (!published.ok) throw Error('마지막 배포 자료 조회 실패');
+  const script = await published.text();
+  const prefix = 'window.weatherData = ';
+  if (!script.startsWith(prefix)) throw Error('마지막 배포 자료 형식 오류');
+  return JSON.parse(script.slice(prefix.length).trim().replace(/;$/,''));
 }
 
 export default {
@@ -50,9 +42,9 @@ export default {
         return reply({error:'Not found'},404);
 
       const now = new Date();
-      const key = new URL('/_cache/weather/'+kstStamp(now).slice(0,8),url).href;
+      const key = new URL('/_cache/weather-v2/'+kstStamp(now).slice(0,8),url).href;
       const [cached,manual] = await Promise.all([cache.match(key),cache.match(obsKey)]);
-      const snapshot = cached ? await cached.json() : await weatherWithFallback(now);
+      const snapshot = cached ? await cached.json() : await collectWeather(now,publishedWeather);
       // 예보 API가 복구되면 정상 자료를 일찍 다시 조회한다.
       if (!cached) await save(cache,key,snapshot,snapshot.fallback ? 120 : ttl);
       if (manual) {

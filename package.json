@@ -1,0 +1,7 @@
+{
+  "name": "yna-weather-dashboard",
+  "private": true,
+  "dependencies": {
+    "iconv-lite": "0.7.3"
+  }
+}

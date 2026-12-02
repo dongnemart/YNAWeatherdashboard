@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cities,cityObservationsXml,forecast,observations,latestReport} from '../scripts/weather.mjs';
+import {decodeKma} from '../scripts/kma.mjs';
 
 test('토요일 기준 월요일부터 연도를 넘기는 닷새 · 서울 코드 · 결측값 처리',()=>{
   const now = new Date('2026-12-25T15:00:00Z');
@@ -19,6 +20,12 @@ test('토요일 기준 월요일부터 연도를 넘기는 닷새 · 서울 코�
   assert.deepEqual(result.dates,dates);
   assert.deepEqual(result.rows[0],['서울','0/8','-2/8','-2/8','-2/8','-2/8']);
   assert.equal(result.rows.length,15);
+  assert.deepEqual(forecast(short.join('\n'),mid.map(row=>row.replaceAll(',','   ')).join('\n'),now),result);
+});
+
+test('UTF-8과 기상청 CP949 응답을 같은 한글로 읽는다',()=>{
+  assert.equal(decodeKma(new TextEncoder().encode('날씨')),'날씨');
+  assert.equal(decodeKma(Uint8Array.of(0xb3,0xaf,0xbe,0xbe)),'날씨');
 });
 
 test('최신 전국 발표문 선택과 결측 관측 검출',()=>{

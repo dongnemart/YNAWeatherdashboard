@@ -1,4 +1,6 @@
-import { cityObservationsXml, forecast, kstStamp, latestReport, observations } from './weather.mjs';
+import iconv from 'iconv-lite';
+import { Buffer } from 'node:buffer';
+import { cityObservationsXml, forecast, forecastDates, kstStamp, latestReport, observations } from './weather.mjs';
 
 const endpoints = {
   observations: 'https://apihub.kma.go.kr/api/typ01/url/kma_sfctm2.php?stn=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
@@ -6,17 +8,28 @@ const endpoints = {
   brief: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_ds.php?stn=108&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   outlook: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_ws.php?stn=108&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   short: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_dl2.php?disp=1&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
-  mid: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_wc.php?disp=1&help=0&authKey=GMwu51MqTs2MLudTKr7NxA'
+  mid: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_wc.php?disp=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA'
 };
 
-async function read(endpoint, times = {}) {
+export function decodeKma(bytes) {
+  try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
+  catch { return iconv.decode(Buffer.from(bytes),'cp949'); }
+}
+
+async function read(endpoint, times = {}, retry = false) {
   const url = new URL(endpoint);
   for (const [name, value] of Object.entries(times)) url.searchParams.set(name, value);
-  const res = await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-  if (!res.ok) throw Error(url.pathname + ' HTTP ' + res.status);
-  const bytes = await res.arrayBuffer();
-  try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
-  catch { return new TextDecoder('euc-kr').decode(bytes); }
+  try {
+    const res = await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if (!res.ok) {
+      if (retry && res.status >= 500) return read(endpoint,times);
+      throw Error(url.pathname+' HTTP '+res.status);
+    }
+    return decodeKma(await res.arrayBuffer());
+  } catch (error) {
+    if (retry && (error.name === 'TimeoutError' || error instanceof TypeError)) return read(endpoint,times);
+    throw error;
+  }
 }
 export async function collectObservations(now = new Date()) {
   // 정시 직후에는 관측소별 전송이 끝나지 않을 수 있다.
@@ -35,16 +48,35 @@ export async function collectObservations(now = new Date()) {
   }
   throw hubError;
 }
-export async function collectWeather(now = new Date(), current = collectObservations(now)) {
+export async function collectWeather(now = new Date(), loadPrevious) {
   const start = kstStamp(new Date(+now - 48*3600000));
   const end = kstStamp(now);
   const period = {tmfc1:start.slice(0,10),tmfc2:end.slice(0,10)};
-  const [obs, comment, brief, outlook, short, mid] = await Promise.all([
-    current,
-    read(endpoints.commentary,{tmfc1:start,tmfc2:end}),
-    read(endpoints.brief,period), read(endpoints.outlook,period),
-    read(endpoints.short,period), read(endpoints.mid,period)
-  ]);
-  return {updated:end,obs,comment:latestReport(comment),
-    brief:latestReport(brief),outlook:latestReport(outlook),table:forecast(short,mid,now)};
+  const dates = forecastDates(now);
+  const requests = {
+    obs: collectObservations(now),
+    comment: read(endpoints.commentary,{tmfc1:start,tmfc2:end},true).then(latestReport),
+    brief: read(endpoints.brief,period,true).then(latestReport),
+    outlook: read(endpoints.outlook,period,true).then(latestReport),
+    table: Promise.all([
+      read(endpoints.short,period,true),
+      read(endpoints.mid,{...period,tmef1:dates[0],tmef2:dates.at(-1)},true)
+    ]).then(([short,mid]) => forecast(short,mid,now))
+  };
+  const keys = Object.keys(requests);
+  const results = await Promise.allSettled(Object.values(requests));
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed && !loadPrevious) throw failed.reason;
+  const previous = failed ? await loadPrevious() : null;
+  const snapshot = {
+    updated:previous ? previous.updated : end,
+    ...Object.fromEntries(keys.map((key,i) => [
+      key, results[i].status === 'fulfilled' ? results[i].value : previous[key]
+    ]))
+  };
+  if (previous) {
+    snapshot.fallback = true;
+    if (snapshot.obs.stamp < previous.obs.stamp) snapshot.obs = previous.obs;
+  }
+  return snapshot;
 }

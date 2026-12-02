@@ -10,7 +10,7 @@ test('자동 조회는 저장한 자료를 쓰고 수동 갱신은 관측 API를
   const entries = new Map();
   const before = globalThis.caches;
   globalThis.caches = {default:{
-    match:async key => key.includes('/weather/') ? Response.json(data) : entries.get(key)?.clone(),
+    match:async key => key.includes('/weather-v2/') ? Response.json(data) : entries.get(key)?.clone(),
     put:async (key,response) => {
       assert.equal(response.headers.get('Cache-Control'),'max-age=3000');
       entries.set(key,response);

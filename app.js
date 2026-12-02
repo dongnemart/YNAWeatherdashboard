@@ -240,13 +240,13 @@ function render(data) {
   const age = (+today - +dateOf(obs.stamp))/3600000 - Number(obs.stamp.slice(8,10));
   warning.textContent = age >= 2 ? '관측 자료 갱신이 지연되고 있습니다. 각 자료의 기준 시각을 확인해 주세요.' : '';
   if (!warning.textContent && data.fallback)
-    warning.textContent = '예보 조회가 지연되어 마지막 발표 자료를 표시합니다.';
+    warning.textContent = '일부 자료의 조회가 지연되어 마지막 정상 자료를 함께 표시합니다.';
   const expectedStart = new Date(+today + (48+9)*3600000).toISOString().slice(0,10).replaceAll('-','');
   if (data.table.dates[0] !== expectedStart)
     warning.textContent = '이전 날짜에 수집한 자료입니다. 오늘 기준 예보표가 갱신되기 전까지 마지막 발표 자료를 표시합니다.';
   warning.hidden = !warning.textContent;
   $('copy-table').disabled = false;
-  $('updated').textContent = stamp(data.updated)+' 갱신';
+  $('updated').textContent = stamp(data.updated)+' 전체 갱신';
   renderObservation(obs);
   report('comment','날씨 해설','doc',data.comment);
   report('brief','단기 개황','wind',data.brief);
@@ -339,7 +339,11 @@ if (location.protocol.startsWith('http')) {
       const data = await liveWeather('/weather');
       if (!latestWeather || data.updated >= latestWeather.updated) render(data);
     } catch {
-      // 실시간 조회에 실패하면 마지막으로 받은 자료를 표시한다.
+      const warning = $('problem');
+      if (latestWeather && warning.hidden) {
+        warning.textContent = '실시간 조회에 실패해 마지막 정상 자료를 표시합니다.';
+        warning.hidden = false;
+      }
     }
   }
   function refresh() {
