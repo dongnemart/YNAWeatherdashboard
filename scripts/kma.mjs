@@ -1,6 +1,6 @@
 import iconv from 'iconv-lite';
 import { Buffer } from 'node:buffer';
-import { cityObservationsXml, commentaryPage, forecast, forecastDates, kstStamp, latestReport, midTermPage, observations, shortTermPage } from './weather.mjs';
+import { cityObservationsXml, commentaryPage, forecast, forecastDates, kstStamp, latestReport, midTermPage, observations, preferFresh, shortTermPage } from './weather.mjs';
 
 const endpoints = {
   observations: 'https://apihub.kma.go.kr/api/typ01/url/kma_sfctm2.php?stn=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
@@ -55,7 +55,12 @@ export async function collectObservations(now = new Date()) {
 }
 function orPage(request, key) {
   const [url, parse] = pages[key];
-  return request.catch(() => read(url).then(parse));
+  const backup = read(url).then(parse);
+  return Promise.allSettled([request, backup]).then(([api, page]) => {
+    const chosen = preferFresh(api.status === 'fulfilled' ? api.value : null, page.status === 'fulfilled' ? page.value : null);
+    if (!chosen) throw api.reason;
+    return chosen;
+  });
 }
 export async function collectWeather(now = new Date(), loadPrevious) {
   const start = kstStamp(new Date(+now - 48*3600000));
@@ -64,9 +69,9 @@ export async function collectWeather(now = new Date(), loadPrevious) {
   const dates = forecastDates(now);
   const requests = {
     obs: collectObservations(now),
-    comment: orPage(read(endpoints.commentary,{tmfc1:start,tmfc2:end},true).then(latestReport),'comment'),
-    brief: orPage(read(endpoints.brief,period,true).then(latestReport),'brief'),
-    outlook: orPage(read(endpoints.outlook,period,true).then(latestReport),'outlook'),
+    comment: orPage(read(endpoints.commentary,{tmfc1:start,tmfc2:end}).then(latestReport),'comment'),
+    brief: orPage(read(endpoints.brief,period).then(latestReport),'brief'),
+    outlook: orPage(read(endpoints.outlook,period).then(latestReport),'outlook'),
     table: Promise.all([
       read(endpoints.short,period,true),
       read(endpoints.mid,{...period,tmef1:dates[0],tmef2:dates.at(-1)},true)
@@ -77,15 +82,10 @@ export async function collectWeather(now = new Date(), loadPrevious) {
   const failed = results.find(result => result.status === 'rejected');
   if (failed && !loadPrevious) throw failed.reason;
   const previous = failed ? await loadPrevious() : null;
-  const snapshot = {
-    updated:previous ? previous.updated : end,
-    ...Object.fromEntries(keys.map((key,i) => [
-      key, results[i].status === 'fulfilled' ? results[i].value : previous[key]
-    ]))
-  };
-  if (previous) {
-    snapshot.fallback = true;
-    if (snapshot.obs.stamp < previous.obs.stamp) snapshot.obs = previous.obs;
-  }
+  const snapshot = {updated:previous ? previous.updated : end,fallback:Boolean(previous)};
+  keys.forEach((key,i) => {
+    const picked = results[i].status === 'fulfilled' ? results[i].value : previous?.[key];
+    snapshot[key] = previous ? preferFresh(picked, previous[key]) : picked;
+  });
   return snapshot;
 }

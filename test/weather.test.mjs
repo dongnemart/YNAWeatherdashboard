@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cities,cityObservationsXml,commentaryPage,forecast,midTermPage,observations,latestReport,shortTermPage} from '../scripts/weather.mjs';
+import {cities,cityObservationsXml,commentaryPage,forecast,midTermPage,observations,latestReport,preferFresh,shortTermPage} from '../scripts/weather.mjs';
 import {decodeKma} from '../scripts/kma.mjs';
 
 test('토요일 기준 월요일부터 연도를 넘기는 닷새 · 서울 코드 · 결측값 처리',()=>{
@@ -50,6 +50,11 @@ test('API 실패 시 기상청 페이지의 개황과 해설을 읽는다',()=>{
   assert.equal(comment.stamp,'202612021010');
   assert.equal(comment.body,'<중점 사항>\n○ 건조');
   assert.throws(()=>shortTermPage('<p class="summary">없음</p>'),/누락/);
+  const older = {stamp:'202612020440',body:'과거'};
+  const newer = {stamp:'202612021010',body:'최신'};
+  assert.equal(preferFresh(older,newer),newer);
+  assert.equal(preferFresh(newer,older),newer);
+  assert.equal(preferFresh(null,older),older);
 });
 
 test('날씨누리 XML의 관측 시각과 지정한 일곱 관측소를 읽는다',()=>{

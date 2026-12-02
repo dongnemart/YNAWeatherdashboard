@@ -6,7 +6,7 @@ import { kstStamp } from '../scripts/weather.mjs';
 test('자동 조회는 저장한 자료를 쓰고 수동 갱신은 관측 API를 다시 호출한다',async t => {
   const origin = 'https://dongnemart.github.io';
   const stamp = kstStamp(new Date()).slice(0,10)+'00';
-  const data = {updated:stamp,obs:{stamp,values:[['서울',3]]}};
+  const data = {updated:stamp,cachedAt:Date.now(),obs:{stamp,values:[['서울',3]]}};
   const entries = new Map();
   const before = globalThis.caches;
   globalThis.caches = {default:{

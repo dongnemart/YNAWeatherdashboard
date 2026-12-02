@@ -142,6 +142,12 @@ export function midTermPage(html) {
   return {stamp, body:pageText(item[1])};
 }
 
+export function preferFresh(next, prev) {
+  if (!next) return prev;
+  if (!prev?.stamp || !next.stamp) return next;
+  return next.stamp >= prev.stamp ? next : prev;
+}
+
 export function commentaryPage(html) {
   const start = html.indexOf('class="cmp-view-content"');
   if (start < 0) throw Error('날씨 해설 누락');

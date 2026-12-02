@@ -3,6 +3,7 @@ import { kstStamp } from './scripts/weather.mjs';
 
 const origin = 'https://dongnemart.github.io';
 const ttl = 50 * 60;
+const hold = 6 * 3600;
 
 function reply(data, status = 200) {
   return Response.json(data,{
@@ -13,6 +14,14 @@ function reply(data, status = 200) {
 
 function save(cache, key, data, lifetime = ttl) {
   return cache.put(key,Response.json(data,{headers:{'Cache-Control':'max-age='+lifetime}}));
+}
+
+function ageSeconds(snapshot) {
+  if (Number.isFinite(snapshot.cachedAt)) return (Date.now() - snapshot.cachedAt) / 1000;
+  const stamp = snapshot.updated;
+  if (!/^\d{12}$/.test(stamp ?? '')) return Infinity;
+  const parsed = Date.parse(`${stamp.slice(0,4)}-${stamp.slice(4,6)}-${stamp.slice(6,8)}T${stamp.slice(8,10)}:${stamp.slice(10,12)}:00+09:00`);
+  return Number.isFinite(parsed) ? (Date.now() - parsed) / 1000 : Infinity;
 }
 
 async function publishedWeather() {
@@ -26,8 +35,14 @@ async function publishedWeather() {
   return JSON.parse(script.slice(prefix.length).trim().replace(/;$/,''));
 }
 
+function withManual(snapshot, manual) {
+  if (!manual) return snapshot;
+  if (manual.stamp > snapshot.obs.stamp || manual.stamp === snapshot.obs.stamp) snapshot.obs = manual;
+  return snapshot;
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.headers.get('Origin') !== origin) return reply({error:'Origin not allowed'},403);
     const cache = caches.default;
@@ -43,16 +58,23 @@ export default {
 
       const now = new Date();
       const key = new URL('/_cache/weather-v2/'+kstStamp(now).slice(0,8),url).href;
-      const [cached,manual] = await Promise.all([cache.match(key),cache.match(obsKey)]);
-      const snapshot = cached ? await cached.json() : await collectWeather(now,publishedWeather);
-      // 예보 API가 복구되면 정상 자료를 일찍 다시 조회한다.
-      if (!cached) await save(cache,key,snapshot,snapshot.fallback ? 120 : ttl);
-      if (manual) {
-        const obs = await manual.json();
-        if (obs.stamp > snapshot.obs.stamp || (cached && obs.stamp === snapshot.obs.stamp))
-          snapshot.obs = obs;
+      const [cached,manualResponse] = await Promise.all([cache.match(key),cache.match(obsKey)]);
+      const manual = manualResponse ? await manualResponse.json() : null;
+      const refresh = async previous => {
+        const next = await collectWeather(now,previous ? async () => previous : publishedWeather);
+        next.cachedAt = Date.now();
+        await save(cache,key,structuredClone(next),hold);
+        return next;
+      };
+      if (cached) {
+        const snapshot = await cached.json();
+        const freshFor = snapshot.fallback ? 120 : ttl;
+        if (ageSeconds(snapshot) >= freshFor)
+          ctx?.waitUntil(refresh(structuredClone(snapshot)).catch(error => console.error('백그라운드 갱신 실패', error.message)));
+        return reply(withManual(snapshot,manual));
       }
-      return reply(snapshot);
+      const snapshot = await refresh(null);
+      return reply(withManual(snapshot,manual));
     } catch (error) {
       console.error('기상청 자료 조회 실패', error.message);
       return reply({error:'Weather data unavailable'},502);

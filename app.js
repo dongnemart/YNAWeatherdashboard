@@ -223,6 +223,20 @@ function renderObservation(obs) {
   }));
 }
 
+function newerPart(current, incoming) {
+  if (!current) return incoming;
+  if (!incoming?.stamp || !current.stamp) return incoming || current;
+  return incoming.stamp >= current.stamp ? incoming : current;
+}
+function mergeWeather(current, incoming) {
+  if (!current) return incoming;
+  if (!incoming) return current;
+  const merged = {...incoming};
+  for (const key of ['comment','brief','outlook','obs']) merged[key] = newerPart(current[key], incoming[key]);
+  if ((current.table?.stamps?.at(-1) ?? '') > (incoming.table?.stamps?.at(-1) ?? '')) merged.table = current.table;
+  merged.updated = [current.updated, incoming.updated].filter(Boolean).sort().at(-1);
+  return merged;
+}
 function render(data) {
   const today = new Date();
   $('day').textContent = today.toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'});
@@ -336,8 +350,7 @@ loadForecaster();
 if (location.protocol.startsWith('http')) {
   async function refreshLive() {
     try {
-      const data = await liveWeather('/weather');
-      if (!latestWeather || data.updated >= latestWeather.updated) render(data);
+      render(mergeWeather(latestWeather, await liveWeather('/weather')));
     } catch {
       const warning = $('problem');
       if (latestWeather && warning.hidden) {
@@ -351,8 +364,7 @@ if (location.protocol.startsWith('http')) {
     const script = document.createElement('script');
     script.src = 'weather-data.js?t='+Date.now();
     script.onload = () => {
-      const published = window.weatherData;
-      render(!latestWeather || published?.updated > latestWeather.updated ? published : latestWeather);
+      render(mergeWeather(latestWeather, window.weatherData));
       script.remove();
     };
     script.onerror = () => script.remove();
