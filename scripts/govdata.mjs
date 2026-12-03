@@ -72,14 +72,29 @@ export function govMidTemperatures(row, stamp) {
 }
 
 export async function govTemperatures(now) {
-  const tmFc = midIssue(now);
   const signal = AbortSignal.timeout(12000);
+  const firstRegion = codes[0];
+  const mid = (async () => {
+    for (const time of [now,new Date(+now-12*3600000)]) {
+      const tmFc = midIssue(time);
+      try {
+        const [row] = await items('getMidTa',{regId:firstRegion,tmFc},signal);
+        return {tmFc,row};
+      } catch { if (signal.aborted) break; }
+    }
+    return null;
+  })();
   // 동시에 너무 많은 연결을 열지 않도록 두 도시씩 조회한다.
   const result = [];
   for (let i=0;i<codes.length && !signal.aborted;i+=2) {
     const batch = await Promise.allSettled(codes.slice(i,i+2).flatMap(regId => [
       items('getLandFcst',{regId},signal).then(govShortTemperatures),
-      items('getMidTa',{regId,tmFc},signal).then(([row]) => govMidTemperatures(row,tmFc))
+      mid.then(async issue => {
+        if (!issue) return [];
+        const {tmFc,row} = issue;
+        const data = regId === firstRegion ? row : (await items('getMidTa',{regId,tmFc},signal))[0];
+        return govMidTemperatures(data,tmFc);
+      })
     ]));
     for (const part of batch) if (part.status === 'fulfilled') result.push(...part.value);
     if (i === 0 && !result.length) throw Error('공공데이터포털 기온예보 응답 없음');

@@ -233,7 +233,7 @@ function newerPart(current, incoming) {
 function mergeWeather(current, incoming) {
   if (!current) return incoming;
   if (!incoming) return current;
-  const merged = {...incoming};
+  const merged = {...current,...incoming};
   for (const key of ['comment','brief','outlook','obs']) merged[key] = newerPart(current[key], incoming[key]);
   const currentDay = current.table?.dates[0] ?? '';
   const incomingDay = incoming.table?.dates[0] ?? '';
@@ -265,7 +265,7 @@ function render(data) {
     warning.textContent = '이전 날짜에 수집한 자료입니다. 오늘 기준 예보표가 갱신되기 전까지 마지막 발표 자료를 표시합니다.';
   if (workerUnavailable) {
     const message = browserForecastShown
-      ? '실시간 서버에 연결할 수 없어 공공데이터포털에서 예보를 직접 조회했습니다.'
+      ? '예보는 공공데이터포털 자료를 표시합니다. 실시간 서버 연결이 지연되어 관측 시각을 확인해 주세요.'
       : '실시간 서버에 연결할 수 없어 마지막 정상 자료를 표시합니다.';
     warning.textContent = [message,warning.textContent].filter(Boolean).join(' ');
   }
@@ -366,29 +366,38 @@ render(window.weatherData);
 loadForecaster();
 if (location.protocol.startsWith('http')) {
   async function refreshLive() {
+    const shownDirectly = new Set();
+    const direct = import('./scripts/browser-forecast.mjs?v=20261203-direct')
+      .then(module => module.loadBrowserForecast(new Date(),(name,value) => {
+        shownDirectly.add(name);
+        browserForecastShown = true;
+        render(mergeWeather(latestWeather,{[name]:value}));
+      }))
+      .catch(() => {});
     try {
       const data = await liveWeather('/weather');
       workerUnavailable = false;
-      browserForecastShown = false;
+      // 같은 발표분이면 브라우저에서 이미 표시한 자료를 유지한다.
+      for (const name of shownDirectly) {
+        const current = latestWeather?.[name];
+        if (name === 'table') {
+          if (current?.dates[0] === data.table?.dates[0] &&
+              current?.stamps.at(-1) === data.table?.stamps.at(-1)) delete data.table;
+        } else if (current?.stamp === data[name]?.stamp) delete data[name];
+      }
       render(mergeWeather(latestWeather,data));
     } catch {
       workerUnavailable = true;
-      const warning = $('problem');
-      warning.textContent = '실시간 서버에 연결할 수 없어 공공데이터포털에서 예보를 조회하는 중입니다.';
-      warning.hidden = false;
-      const backup = await import('./scripts/browser-forecast.mjs')
-        .then(module => module.loadBrowserForecast())
-        .catch(() => ({}));
-      browserForecastShown = Object.keys(backup).length > 0;
-      render(browserForecastShown ? mergeWeather(latestWeather,backup) : latestWeather);
+      render(latestWeather);
     }
+    await direct;
   }
   function refresh() {
     if (document.hidden) return;
     const script = document.createElement('script');
     script.src = 'weather-data.js?t='+Date.now();
     script.onload = () => {
-      render(mergeWeather(latestWeather, window.weatherData));
+      render(mergeWeather(window.weatherData, latestWeather));
       script.remove();
     };
     script.onerror = () => script.remove();
