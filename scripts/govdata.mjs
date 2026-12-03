@@ -74,9 +74,10 @@ export function govMidTemperatures(row, stamp) {
 export async function govTemperatures(now) {
   const signal = AbortSignal.timeout(12000);
   const firstRegion = codes[0];
+  const evening = new Date(+now-18*3600000);
   const mid = (async () => {
-    for (const time of [now,new Date(+now-12*3600000)]) {
-      const tmFc = midIssue(time);
+    for (const time of [evening,new Date(+evening-86400000)]) {
+      const tmFc = kstStamp(time).slice(0,8)+'1800';
       try {
         const [row] = await items('getMidTa',{regId:firstRegion,tmFc},signal);
         return {tmFc,row};

@@ -1,4 +1,4 @@
-import { govBrief, govOutlook, govTemperatures } from './govdata.mjs?v=20261203-direct';
+import { govBrief, govOutlook, govTemperatures } from './govdata.mjs?v=20261203-evening';
 import { forecast, kstStamp } from './weather.mjs';
 
 const key = 'yna-gov-forecast-v1';
@@ -10,7 +10,7 @@ export async function loadBrowserForecast(now = new Date(), onPart = () => {}) {
   const hour = Number(stamp.slice(8,10));
   const short = [5,11,17].filter(time => hour >= time).length;
   const mid = [6,18].filter(time => hour >= time).length;
-  const cycles = {brief:String(short),outlook:String(mid),table:short+'-'+mid};
+  const cycles = {brief:String(short),outlook:String(mid),table:short+'-18-'+Number(hour >= 18)};
   let parts = {};
   try {
     const saved = JSON.parse(localStorage.getItem(key));

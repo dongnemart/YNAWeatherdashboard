@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBrowserForecast } from '../scripts/browser-forecast.mjs';
+import { govTemperatures } from '../scripts/govdata.mjs';
 
 test('백업은 성공한 항목만 반환하고 50분간 재사용한다',async t => {
   const cache = new Map();
@@ -35,4 +36,18 @@ test('백업은 성공한 항목만 반환하고 50분간 재사용한다',async
   await loadBrowserForecast(before11);
   await loadBrowserForecast(new Date(+before11+6*60000));
   assert.equal(briefCalls,4);
+});
+
+test('중기 기온은 연도 경계에서도 가장 최근 18시 발표부터 요청한다',async t => {
+  const issues = [];
+  t.mock.method(globalThis,'fetch',async url => {
+    const address = new URL(url);
+    if (address.pathname.endsWith('/getMidTa')) issues.push(address.searchParams.get('tmFc'));
+    return new Response('',{status:503});
+  });
+  await assert.rejects(govTemperatures(new Date('2027-01-01T08:59:00Z')));
+  assert.deepEqual(issues,['202612311800','202612301800']);
+  issues.length = 0;
+  await assert.rejects(govTemperatures(new Date('2027-01-01T09:00:00Z')));
+  assert.deepEqual(issues,['202701011800','202612311800']);
 });

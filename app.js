@@ -367,7 +367,7 @@ loadForecaster();
 if (location.protocol.startsWith('http')) {
   async function refreshLive() {
     const shownDirectly = new Set();
-    const direct = import('./scripts/browser-forecast.mjs?v=20261203-direct')
+    const direct = import('./scripts/browser-forecast.mjs?v=20261203-evening')
       .then(module => module.loadBrowserForecast(new Date(),(name,value) => {
         shownDirectly.add(name);
         browserForecastShown = true;
