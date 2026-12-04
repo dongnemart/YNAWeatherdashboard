@@ -23,20 +23,18 @@ export function decodeKma(bytes) {
   catch { return iconv.decode(Buffer.from(bytes),'cp949'); }
 }
 
-async function read(endpoint, times = {}, retry = false) {
+export function parseSnapshot(script) {
+  const prefix = 'window.weatherData = ';
+  if (!script.startsWith(prefix)) throw Error('마지막 배포 자료 형식 오류');
+  return JSON.parse(script.slice(prefix.length).trim().replace(/;$/,''));
+}
+
+async function read(endpoint, times = {}) {
   const url = new URL(endpoint);
   for (const [name, value] of Object.entries(times)) url.searchParams.set(name, value);
-  try {
-    const res = await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-    if (!res.ok) {
-      if (retry && res.status >= 500) return read(endpoint,times);
-      throw Error(url.pathname+' HTTP '+res.status);
-    }
-    return decodeKma(await res.arrayBuffer());
-  } catch (error) {
-    if (retry && (error.name === 'TimeoutError' || error instanceof TypeError)) return read(endpoint,times);
-    throw error;
-  }
+  const res = await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if (!res.ok) throw Error(url.pathname+' HTTP '+res.status);
+  return decodeKma(await res.arrayBuffer());
 }
 export async function collectObservations(now = new Date()) {
   // 정시 직후에는 관측소별 전송이 끝나지 않을 수 있다.
@@ -76,7 +74,7 @@ async function preferredReport(primary, endpoint, period, key) {
   }
 }
 
-async function temperatureTable(now,period,dates) {
+async function temperatureTable(now,period,dates,website) {
   const preferred = await govTemperatures(now).catch(() => []);
   try { return forecast('','',now,preferred); }
   catch {
@@ -86,30 +84,35 @@ async function temperatureTable(now,period,dates) {
     ]);
     try { return forecast(short,mid,now,preferred); }
     catch (error) {
-      if (!error.missing) throw error;
+      // 날씨누리 16구역 재조회는 외부 요청이 많아 Actions에서만 쓴다.
+      if (!error.missing || !website) throw error;
       return forecast(short,mid,now,preferred,await websiteTemperatures(now,error.missing));
     }
   }
 }
 
-export async function collectWeather(now = new Date(), loadPrevious) {
+export const groups = {live:['obs','comment'],forecast:['brief','outlook','table']};
+
+// Worker는 무료 플랜 외부 요청 한도(호출당 50건) 때문에 groups 묶음별로 나눠 수집한다.
+export async function collectWeather(now = new Date(), loadPrevious, keys = [...groups.live,...groups.forecast], website = true) {
   const start = kstStamp(new Date(+now - 48*3600000));
   const end = kstStamp(now);
   const period = {tmfc1:start.slice(0,10),tmfc2:end.slice(0,10)};
   const dates = forecastDates(now);
   const requests = {
-    obs: collectObservations(now),
-    comment: orPage(read(endpoints.commentary,{tmfc1:start,tmfc2:end}).then(latestReport),'comment'),
-    brief: preferredReport(govBrief,endpoints.brief,period,'brief'),
-    outlook: preferredReport(() => govOutlook(now),endpoints.outlook,period,'outlook'),
-    table: temperatureTable(now,period,dates)
+    obs: () => collectObservations(now),
+    comment: () => orPage(read(endpoints.commentary,{tmfc1:start,tmfc2:end}).then(latestReport),'comment'),
+    brief: () => preferredReport(govBrief,endpoints.brief,period,'brief'),
+    outlook: () => preferredReport(() => govOutlook(now),endpoints.outlook,period,'outlook'),
+    table: () => temperatureTable(now,period,dates,website)
   };
-  const keys = Object.keys(requests);
-  const results = await Promise.allSettled(Object.values(requests));
+  const results = await Promise.allSettled(keys.map(key => requests[key]()));
   const failed = results.find(result => result.status === 'rejected');
   if (failed && !loadPrevious) throw failed.reason;
   const previous = failed ? await loadPrevious() : null;
   const snapshot = {updated:previous ? previous.updated : end,fallback:Boolean(previous)};
+  if (failed) snapshot.errors = Object.fromEntries(keys.flatMap((key,i) =>
+    results[i].status === 'rejected' ? [[key,String(results[i].reason?.message ?? results[i].reason)]] : []));
   keys.forEach((key,i) => {
     const picked = results[i].status === 'fulfilled' ? results[i].value : previous?.[key];
     snapshot[key] = previous ? preferFresh(picked, previous[key]) : picked;

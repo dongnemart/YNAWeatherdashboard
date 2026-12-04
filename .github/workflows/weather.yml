@@ -1,7 +1,8 @@
 name: 기상 자료 갱신
 on:
   schedule:
-    - cron: '5,35 * * * *'
+    # 주 실행은 Worker cron이 매시 07분에 workflow_dispatch로 깨운다. 아래는 그 경로가 끊겼을 때의 예비다.
+    - cron: '23 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -37,5 +38,6 @@ jobs:
           git add -- weather-data.js
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update KMA weather data'
+          git pull --rebase origin main
           git push origin HEAD:main
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

@@ -1,4 +1,4 @@
-import { govBrief, govOutlook, govTemperatures } from './govdata.mjs?v=20261203-evening';
+import { govBrief, govOutlook, govTemperatures } from './govdata.mjs?v=20261204-kv';
 import { forecast, kstStamp } from './weather.mjs';
 
 const key = 'yna-gov-forecast-v1';

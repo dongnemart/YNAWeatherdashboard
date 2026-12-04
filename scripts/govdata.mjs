@@ -13,7 +13,14 @@ async function items(operation, params, signal = AbortSignal.timeout(8000)) {
   const service = short ? 'VilageFcstMsgService' : 'MidFcstInfoService';
   const response = await fetch(base+service+'/'+operation+'?'+query,{signal});
   if (!response.ok) throw Error(operation+' HTTP '+response.status);
-  const data = (await response.json()).response;
+  const text = await response.text();
+  let data;
+  try { data = JSON.parse(text).response; }
+  catch {
+    // 키 만료·한도 초과 등은 JSON 요청에도 XML(OpenAPI_ServiceResponse)로 온다.
+    const code = text.match(/<returnReasonCode>([^<]*)/)?.[1] ?? text.match(/<resultCode>([^<]*)/)?.[1] ?? '형식 오류';
+    throw Error(operation+' 공공데이터포털 오류 '+code);
+  }
   const rows = data?.body?.items?.item;
   if (data?.header?.resultCode !== '00' || !Array.isArray(rows) || !rows.length)
     throw Error(operation+' 예보 자료 누락');
@@ -85,10 +92,10 @@ export async function govTemperatures(now) {
     }
     return null;
   })();
-  // 동시에 너무 많은 연결을 열지 않도록 두 도시씩 조회한다.
+  // 브라우저 호스트당 동시 연결(6개)에 맞춰 세 도시(요청 6건)씩 조회한다.
   const result = [];
-  for (let i=0;i<codes.length && !signal.aborted;i+=2) {
-    const batch = await Promise.allSettled(codes.slice(i,i+2).flatMap(regId => [
+  for (let i=0;i<codes.length && !signal.aborted;i+=3) {
+    const batch = await Promise.allSettled(codes.slice(i,i+3).flatMap(regId => [
       items('getLandFcst',{regId},signal).then(govShortTemperatures),
       mid.then(async issue => {
         if (!issue) return [];

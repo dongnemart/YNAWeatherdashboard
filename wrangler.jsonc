@@ -4,5 +4,8 @@
   "compatibility_date": "2025-04-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  // 무료 플랜 외부 요청 한도(호출당 50건) 때문에 관측·해설과 예보를 다른 cron으로 나눈다.
+  "triggers": { "crons": ["*/10 * * * *", "7,37 * * * *"] },
+  "kv_namespaces": [{ "binding": "WEATHER", "id": "5b147c59a7a34a9d91ec1a452d2a2c58" }]
 }

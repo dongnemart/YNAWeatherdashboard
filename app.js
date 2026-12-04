@@ -57,12 +57,22 @@ async function loadDust() {
   const previousStatus = status.textContent;
   status.textContent = '에어코리아 예보를 불러오는 중입니다.';
   try {
-    const response = await fetch('https://r.jina.ai/https://airkorea.or.kr/web/dustForecast?pMENU_NO=113',{
-      headers:{'X-Respond-With':'html'}, signal:AbortSignal.timeout(45000), credentials:'omit'
-    });
-    if (!response.ok) throw Error('예보 조회 실패');
+    // Worker 프록시를 먼저 쓰고, 실패하면 제3자 프록시로 넘어간다.
+    const sources = [
+      weatherApi && [weatherApi+'/dust',{signal:AbortSignal.timeout(20000)}],
+      ['https://r.jina.ai/https://airkorea.or.kr/web/dustForecast?pMENU_NO=113',
+        {headers:{'X-Respond-With':'html'}, signal:AbortSignal.timeout(45000), credentials:'omit'}]
+    ].filter(Boolean);
+    let html;
+    for (const [url,options] of sources) {
+      try {
+        const response = await fetch(url,options);
+        if (response.ok) { html = await response.text(); break; }
+      } catch { /* 다음 경로로 넘어간다. */ }
+    }
+    if (!html) throw Error('예보 조회 실패');
     const template = document.createElement('template');
-    template.innerHTML = await response.text();
+    template.innerHTML = html;
     const doc = template.content;
     let day = doc.querySelector('#dustContent');
     const days = document.createDocumentFragment();
@@ -367,7 +377,7 @@ loadForecaster();
 if (location.protocol.startsWith('http')) {
   async function refreshLive() {
     const shownDirectly = new Set();
-    const direct = import('./scripts/browser-forecast.mjs?v=20261203-evening')
+    const direct = import('./scripts/browser-forecast.mjs?v=20261204-kv')
       .then(module => module.loadBrowserForecast(new Date(),(name,value) => {
         shownDirectly.add(name);
         browserForecastShown = true;

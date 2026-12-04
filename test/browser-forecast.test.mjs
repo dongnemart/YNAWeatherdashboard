@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBrowserForecast } from '../scripts/browser-forecast.mjs';
-import { govTemperatures } from '../scripts/govdata.mjs';
+import { govBrief, govTemperatures } from '../scripts/govdata.mjs';
 
 test('백업은 성공한 항목만 반환하고 50분간 재사용한다',async t => {
   const cache = new Map();
@@ -50,4 +50,9 @@ test('중기 기온은 연도 경계에서도 가장 최근 18시 발표부터 �
   issues.length = 0;
   await assert.rejects(govTemperatures(new Date('2027-01-01T09:00:00Z')));
   assert.deepEqual(issues,['202701011800','202612311800']);
+});
+
+test('공공데이터포털 XML 오류 응답의 원인 코드를 남긴다',async t => {
+  t.mock.method(globalThis,'fetch',async () => new Response('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'));
+  await assert.rejects(govBrief(),/getWthrSituation 공공데이터포털 오류 30/);
 });
