@@ -154,14 +154,3 @@ export function preferFresh(next, prev) {
   if (!prev?.stamp || !next.stamp) return next;
   return next.stamp >= prev.stamp ? next : prev;
 }
-
-export function commentaryPage(html) {
-  const start = html.indexOf('class="cmp-view-content"');
-  if (start < 0) throw Error('날씨 해설 누락');
-  const head = html.slice(Math.max(0, start - 1200), start);
-  const announce = head.match(/class="cmp-view-announce"([\s\S]*?)<\/div>/)?.[1] ?? '';
-  const paragraph = html.slice(start).match(/<p>([\s\S]*?)<\/p>/);
-  const stamp = pageStamp(announce);
-  if (!paragraph || !stamp) throw Error('날씨 해설 누락');
-  return {stamp, body:pageText(paragraph[1])};
-}

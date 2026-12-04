@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBrowserForecast } from '../scripts/browser-forecast.mjs';
-import { govBrief, govTemperatures } from '../scripts/govdata.mjs';
+import { govBrief, govInfo, govTemperatures } from '../scripts/govdata.mjs';
 
 test('백업은 성공한 항목만 반환하고 50분간 재사용한다',async t => {
   const cache = new Map();
@@ -55,4 +55,14 @@ test('중기 기온은 연도 경계에서도 가장 최근 18시 발표부터 �
 test('공공데이터포털 XML 오류 응답의 원인 코드를 남긴다',async t => {
   t.mock.method(globalThis,'fetch',async () => new Response('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'));
   await assert.rejects(govBrief(),/getWthrSituation 공공데이터포털 오류 30/);
+});
+
+test('기상정보문은 최근 사흘 중 가장 늦은 발표를 고른다',async t => {
+  const fetch = t.mock.method(globalThis,'fetch',async () => Response.json({response:{header:{resultCode:'00'},body:{items:{item:[
+    {tmFc:202612031730,tmSeq:5,t1:'이전'},{tmFc:202612040620,tmSeq:6,t1:' 최신 '}
+  ]}}}}));
+  assert.deepEqual(await govInfo(new Date('2026-12-04T03:00:00Z')),{stamp:'202612040620',body:'최신',seq:6});
+  const url = new URL(fetch.mock.calls[0].arguments[0]);
+  assert.equal(url.pathname,'/1360000/WthrWrnInfoService/getWthrInfo');
+  assert.deepEqual([url.searchParams.get('fromTmFc'),url.searchParams.get('toTmFc')],['20261202','20261204']);
 });

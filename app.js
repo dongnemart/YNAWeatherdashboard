@@ -244,7 +244,7 @@ function mergeWeather(current, incoming) {
   if (!current) return incoming;
   if (!incoming) return current;
   const merged = {...current,...incoming};
-  for (const key of ['comment','brief','outlook','obs']) merged[key] = newerPart(current[key], incoming[key]);
+  for (const key of ['info','comment','commentMid','brief','outlook','obs']) merged[key] = newerPart(current[key], incoming[key]);
   const currentDay = current.table?.dates[0] ?? '';
   const incomingDay = incoming.table?.dates[0] ?? '';
   if (currentDay > incomingDay || (currentDay === incomingDay &&
@@ -284,12 +284,19 @@ function render(data) {
   $('copy-sentence').disabled = !obs;
   $('updated').textContent = data.updated ? stamp(data.updated)+' 전체 갱신' : '';
   if (obs) renderObservation(obs);
-  $('comment').hidden = !data.comment;
-  $('brief').hidden = !data.brief;
-  $('outlook').hidden = !data.outlook;
-  if (data.comment) report('comment','날씨 해설','doc',data.comment);
-  if (data.brief) report('brief','단기 개황','wind',data.brief);
-  if (data.outlook) report('outlook','중기 개황','wind',data.outlook);
+  const cards = [
+    ['info','info','기상 속보','doc'],
+    ['brief','brief','단기 개황','wind'],
+    ['comment','comment','날씨 해설 (단기)','doc'],
+    ['outlook','outlook','중기 개황','wind'],
+    ['comment-mid','commentMid','날씨 해설 (중기)','doc']
+  ];
+  for (const [id,key,title,icon] of cards) {
+    $(id).hidden = !data[key];
+    if (!data[key]) continue;
+    const seq = data[key].seq ? ' · 제'+data[key].seq+'호' : '';
+    report(id,title,icon,data[key],stamp(data[key].stamp)+' 발표'+seq);
+  }
   const table = document.querySelector('#week table');
   table.closest('.table-box').hidden = !data.table;
   if (!data.table) return;
@@ -377,7 +384,7 @@ loadForecaster();
 if (location.protocol.startsWith('http')) {
   async function refreshLive() {
     const shownDirectly = new Set();
-    const direct = import('./scripts/browser-forecast.mjs?v=20261204-kv')
+    const direct = import('./scripts/browser-forecast.mjs?v=20261204-info')
       .then(module => module.loadBrowserForecast(new Date(),(name,value) => {
         shownDirectly.add(name);
         browserForecastShown = true;

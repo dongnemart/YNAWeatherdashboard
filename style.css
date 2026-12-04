@@ -4,3 +4,4 @@
 #dust .scroll{margin:12px 0}#dust .report{min-width:0}#dust h3{margin:24px 0 10px}#dust h4,#dust-days p{margin:8px 0}#dust-status{color:#596578;margin:8px 0}#dust a{display:inline-block;margin-top:12px;color:#005bc9}#dust caption{text-align:left;font-weight:600} @media(max-width:480px){nav{gap:8px}nav button{font-size:14px;gap:4px}}
 .special-days{margin:0 0 12px;padding:12px 16px;border:1px solid #e0e5ee;border-radius:12px;background:#fff;color:#354153}
 .current-head{flex-wrap:wrap}.current-actions{display:flex;gap:8px}.current-actions [hidden]{display:none}.current-actions button:disabled{opacity:.75;cursor:wait}
+#comment-mid{margin-top:18px}

@@ -1,16 +1,13 @@
 import { cities, kstStamp } from './weather.mjs';
 
 const base = 'https://apis.data.go.kr/1360000/';
-const shortKey = '0d9fc28c2bdc5f654115e885c2d52abc96f0596638295b306ea97c61389c0fe1';
-const midKey = '0d9fc28c2bdc5f654115e885c2d52abc96f0596638295b306ea97c61389c0fe1';
+const key = '0d9fc28c2bdc5f654115e885c2d52abc96f0596638295b306ea97c61389c0fe1';
+const services = {getLandFcst:'VilageFcstMsgService',getWthrSituation:'VilageFcstMsgService',getWthrInfo:'WthrWrnInfoService'};
 const codes = [...new Set(cities.flatMap(city => city.slice(1)))];
 
 async function items(operation, params, signal = AbortSignal.timeout(8000)) {
-  const short = operation === 'getLandFcst' || operation === 'getWthrSituation';
-  const query = new URLSearchParams({
-    ...params, ServiceKey: short ? shortKey : midKey, pageNo:1, numOfRows:30, dataType:'JSON'
-  });
-  const service = short ? 'VilageFcstMsgService' : 'MidFcstInfoService';
+  const query = new URLSearchParams({...params, ServiceKey:key, pageNo:1, numOfRows:30, dataType:'JSON'});
+  const service = services[operation] ?? 'MidFcstInfoService';
   const response = await fetch(base+service+'/'+operation+'?'+query,{signal});
   if (!response.ok) throw Error(operation+' HTTP '+response.status);
   const text = await response.text();
@@ -36,6 +33,14 @@ function report(stamp, body) {
 export async function govBrief() {
   const [row] = await items('getWthrSituation',{stnId:108});
   return report(row.tmFc,row.wfSv1);
+}
+
+// 기상정보문: 최근 사흘 중 가장 늦은 발표 하나.
+export async function govInfo(now = new Date()) {
+  const day = time => kstStamp(time).slice(0,8);
+  const rows = await items('getWthrInfo',{stnId:108,fromTmFc:day(new Date(+now-2*86400000)),toTmFc:day(now)});
+  const row = rows.reduce((a,b) => String(b.tmFc) > String(a.tmFc) ? b : a);
+  return {...report(String(row.tmFc),row.t1),seq:row.tmSeq};
 }
 
 function midIssue(now) {

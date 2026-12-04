@@ -1,19 +1,18 @@
 import iconv from 'iconv-lite';
 import { Buffer } from 'node:buffer';
-import { govBrief, govOutlook, govTemperatures } from './govdata.mjs';
+import { govBrief, govInfo, govOutlook, govTemperatures } from './govdata.mjs';
 import { websiteTemperatures } from './website-temperature.mjs';
-import { cityObservationsXml, commentaryPage, forecast, forecastDates, kstStamp, latestReport, midTermPage, observations, preferFresh, shortTermPage } from './weather.mjs';
+import { cityObservationsXml, forecast, forecastDates, kstStamp, latestReport, midTermPage, observations, preferFresh, shortTermPage } from './weather.mjs';
 
 const endpoints = {
   observations: 'https://apihub.kma.go.kr/api/typ01/url/kma_sfctm2.php?stn=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
-  commentary: 'https://apihub.kma.go.kr/api/typ01/url/wthr_cmt_rpt.php?stn=108&subcd=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
+  commentary: 'https://apihub.kma.go.kr/api/typ01/url/wthr_cmt_rpt.php?stn=108&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   brief: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_ds.php?stn=108&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   outlook: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_ws.php?stn=108&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   short: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_dl2.php?disp=1&help=0&authKey=GMwu51MqTs2MLudTKr7NxA',
   mid: 'https://apihub.kma.go.kr/api/typ01/url/fct_afs_wc.php?disp=0&help=0&authKey=GMwu51MqTs2MLudTKr7NxA'
 };
 const pages = {
-  comment: ['https://www.weather.go.kr/w/special-report/list.do', commentaryPage],
   brief: ['https://www.weather.go.kr/w/forecast/overall/short-term.do', shortTermPage],
   outlook: ['https://www.weather.go.kr/w/forecast/overall/mid-term.do', midTermPage]
 };
@@ -53,16 +52,6 @@ export async function collectObservations(now = new Date()) {
   }
   throw hubError;
 }
-function orPage(request, key) {
-  const [url, parse] = pages[key];
-  const backup = read(url).then(parse);
-  return Promise.allSettled([request, backup]).then(([api, page]) => {
-    const chosen = preferFresh(api.status === 'fulfilled' ? api.value : null, page.status === 'fulfilled' ? page.value : null);
-    if (!chosen) throw api.reason;
-    return chosen;
-  });
-}
-
 async function preferredReport(primary, endpoint, period, key) {
   try { return await primary(); }
   catch {
@@ -91,7 +80,7 @@ async function temperatureTable(now,period,dates,website) {
   }
 }
 
-export const groups = {live:['obs','comment'],forecast:['brief','outlook','table']};
+export const groups = {live:['obs','comment'],forecast:['brief','outlook','commentMid','info','table']};
 
 // Worker는 무료 플랜 외부 요청 한도(호출당 50건) 때문에 groups 묶음별로 나눠 수집한다.
 export async function collectWeather(now = new Date(), loadPrevious, keys = [...groups.live,...groups.forecast], website = true) {
@@ -101,7 +90,10 @@ export async function collectWeather(now = new Date(), loadPrevious, keys = [...
   const dates = forecastDates(now);
   const requests = {
     obs: () => collectObservations(now),
-    comment: () => orPage(read(endpoints.commentary,{tmfc1:start,tmfc2:end}).then(latestReport),'comment'),
+    // 날씨해설 부제목코드 12=단기, 13=중기. 실패하면 직전 값을 유지한다.
+    comment: () => read(endpoints.commentary,{tmfc1:start,tmfc2:end,subcd:12}).then(latestReport),
+    commentMid: () => read(endpoints.commentary,{tmfc1:start,tmfc2:end,subcd:13}).then(latestReport),
+    info: () => govInfo(now),
     brief: () => preferredReport(govBrief,endpoints.brief,period,'brief'),
     outlook: () => preferredReport(() => govOutlook(now),endpoints.outlook,period,'outlook'),
     table: () => temperatureTable(now,period,dates,website)
